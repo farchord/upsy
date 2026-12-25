@@ -1,0 +1,161 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR Upsy-contributors
+# This file is distributed under the same license as the Upsy package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: Upsy\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-25 15:12+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: src/applet/qml/UpdatesView.qml:108
+msgctxt "@info %1 is minutes and seconds"
+msgid "Installing by itself in %1."
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:109
+msgctxt "@info %1 is minutes and seconds"
+msgid "Restarting by itself in %1. Please save your work."
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:116
+msgctxt "@action:button"
+msgid "Later (once more)"
+msgid_plural "Later (%1 times left)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/applet/qml/UpdatesView.qml:128
+msgctxt "@action:button"
+msgid "Back"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:133
+msgctxt "@action:button"
+msgid "Copy Everything"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:150
+msgctxt "@action:button"
+msgid "Update and Restart…"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:156
+msgctxt "@action:button"
+msgid "Update and Shut Down…"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:161
+msgctxt "@action:button"
+msgid "Not This Time"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:167
+msgctxt "@action:button"
+msgid "Restart…"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:173
+msgctxt "@action:button"
+msgid "Download, Install on Restart"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:179
+msgctxt "@action:button"
+msgid "Install Now"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:185
+msgctxt "@action:button"
+msgid "Log Out…"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:190
+msgctxt "@action:button"
+msgid "Dismiss"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:196
+msgctxt "@action:button"
+msgid "Show Details"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:202
+msgctxt "@action:button"
+msgid "Check Again"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:270
+msgctxt "@info"
+msgid "Will be removed"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:282
+msgctxt "@action:button"
+msgid "Hide Description"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:282
+msgctxt "@action:button"
+msgid "Show Description"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:319
+msgctxt "@info:status %1 is the name of the program"
+msgid "%1 is not running"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:335
+msgctxt "@action:button"
+msgid "Start"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:337
+msgctxt "@action:button"
+msgid "Resume Updates"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:337
+msgctxt "@action:button"
+msgid "Check for Updates"
+msgstr ""
+
+#: src/applet/qml/main.qml:58
+msgctxt "@action:inmenu %1 is the name of this widget"
+msgid "Configure %1…"
+msgstr ""
+
+#: src/applet/qml/main.qml:65
+msgctxt "@action:inmenu"
+msgid "Check for Updates"
+msgstr ""
+
+#: src/applet/qml/main.qml:71
+msgctxt "@action:inmenu"
+msgid "Pause Updates for a Week"
+msgstr ""
+
+#: src/applet/qml/main.qml:79
+msgctxt "@action:inmenu"
+msgid "Resume Updates"
+msgstr ""
+
+#: src/applet/qml/main.qml:85
+msgctxt "@action:inmenu"
+msgid "Show the Last Problem"
+msgstr ""
+
+#: src/applet/metadata.json.in
+#, kde-format
+msgid "Shows system updates and installs them when you choose"
+msgstr ""

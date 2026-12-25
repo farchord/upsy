@@ -1,0 +1,11 @@
+{
+    "Categories": "Qt;KDE;",
+    "KPlugin": {
+        "Description": "Choose when updates are downloaded and installed",
+        "Icon": "@UPDATER_LOGO_NAME@",
+        "Name": "@UPDATER_NAME@"
+    },
+    "X-KDE-Keywords": "updates,upgrade,offline,automatic,restart,reboot,dnf,packagekit",
+    "X-KDE-System-Settings-Parent-Category": "system-administration",
+    "X-KDE-Weight": 31
+}

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+File=updatersettings.kcfg
+ClassName=UpdaterSettings
+Mutators=true
+DefaultValueGetters=true
+GenerateProperties=true
+GlobalEnums=true
+ParentInConstructor=true
+# Tells the running app about changes made in System Settings.
+Notifiers=true

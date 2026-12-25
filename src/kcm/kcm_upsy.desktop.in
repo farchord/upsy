@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Lets the start menu and its search find the settings page.
+[Desktop Entry]
+Type=Application
+Name=@UPDATER_NAME@
+Icon=@UPDATER_LOGO_NAME@
+Exec=systemsettings kcm_upsy
+NoDisplay=true
+OnlyShowIn=KDE;
+X-KDE-AliasFor=systemsettings

@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Not in the menu: this gives the notifications their name and icon.
+[Desktop Entry]
+Type=Application
+Name=@UPDATER_NAME@
+Exec=upsy
+Icon=@UPDATER_LOGO_NAME@
+NoDisplay=true

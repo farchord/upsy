@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Lets a widget start the program when it is not running.
+[D-BUS Service]
+Name=org.upsy.daemon
+Exec=@KDE_INSTALL_FULL_BINDIR@/upsy

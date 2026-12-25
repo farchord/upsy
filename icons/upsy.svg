@@ -1,0 +1,5 @@
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <path d="M19 32A37.5 37.5 0 1 0 81 32M50 64V28" fill="none" stroke="#17a589" stroke-width="11" stroke-linecap="round"/>
+  <path d="M50 6l16 21H34z" fill="#17a589" stroke="#17a589" stroke-width="3" stroke-linejoin="round"/>
+</svg>

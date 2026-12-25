@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+[Global]
+IconName=@UPDATER_LOGO_NAME@
+Comment=@UPDATER_NAME@
+DesktopEntry=org.upsy
+
+[Event/updatesAvailable]
+Name=Updates available
+Action=Popup
+
+[Event/restartNeeded]
+Name=Restart needed
+Action=Popup
+
+[Event/restartSoon]
+Name=Automatic restart soon
+Action=Popup
+Urgency=Critical
+
+[Event/updatesInstalled]
+Name=Updates installed
+Action=Popup
+
+[Event/error]
+Name=Update problem
+Action=Popup

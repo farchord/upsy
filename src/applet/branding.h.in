@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Generated from branding.h.in by CMake.
+#pragma once
+
+#include <array>
+
+namespace Branding
+{
+constexpr auto TrayLogo = "@TRAY_LOGO@";
+/// Painted in the text color of the theme.
+constexpr bool TrayLogoSymbolic = @TRAY_LOGO_SYMBOLIC@;
+
+struct StateIcon {
+    const char *state;
+    const char *icon; // empty: draw the badge over the logo
+};
+constexpr auto StateIcons = std::to_array<StateIcon>({
+@STATE_ICON_ROWS@});
+}
