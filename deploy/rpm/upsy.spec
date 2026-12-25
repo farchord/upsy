@@ -8,8 +8,7 @@ Release:        1%{?dist}
 Summary:        Downloads updates in the background and installs them when you choose
 
 License:        GPL-2.0-or-later
-# FIXME: the project has no home yet
-URL:            https://example.invalid/FIXME/upsy
+URL:            https://github.com/farchord/upsy
 Source0:        %{name}-%{version}.tar.gz
 
 BuildRequires:  cmake

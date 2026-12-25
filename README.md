@@ -27,7 +27,7 @@ An experienced look would help most with:
 - `src/core/systemabilities.cpp`: which package managers can do what.
 - `src/core/restartpackages.cpp`: the packages that should wait for a restart.
 - `src/core/updatecontroller.cpp`: what happens after errors, interrupted updates and unexpected restarts.
-- `upsy.spec`: Fedora packaging.
+- `deploy/rpm/upsy.spec`: Fedora packaging.
 
 | Tested | How |
 | --- | --- |
@@ -37,7 +37,7 @@ An experienced look would help most with:
 | Popup, tray icon, notifications and settings page | Plasma 6.7 on Ubuntu, on a virtual X11 screen |
 | Reasons against an automatic restart, such as a video or another user | Pretend system services |
 | Turning the computer off with updates waiting | The virtual machine: installed when it was turned on again |
-| Upgrading Upsy with dnf while it runs | Ubuntu, with the packages from `upsy.spec` |
+| Upgrading Upsy with dnf while it runs | Ubuntu, with the packages from `deploy/rpm/upsy.spec` |
 | Installing during a restart, before turning off, and with a single restart, also Plymouth's progress screen | Virtual machine with the same PackageKit, driven by a script instead of the popup |
 | Details after a failure: failing scripts, file conflicts, damaged and missing packages | Real PackageKit with packages that fail on purpose; one of them also during a restart in the virtual machine |
 | Hiding what a system cannot do | Automatic tests, the settings page without PackageKit's service for restarts, and a build without the single restart. No other package manager than DNF5 was tried |
@@ -67,8 +67,8 @@ the demo pretends, such as each way to handle waiting updates. An hour lasts a s
 
 ## Install it
 
-`upsy.spec` builds two packages from `upsy-<version>.tar.gz`: `upsy` and
-`upsy-plasma`. Look for `FIXME` in it first. Then restart Plasma's panel, which only looks for new
+`deploy/rpm/upsy.spec` builds two packages from `upsy-<version>.tar.gz`: `upsy` and
+`upsy-plasma`. Install both. Then restart Plasma's panel, which only looks for new
 widgets when it starts, and start the program, which otherwise starts at your next login:
 
     systemctl --user restart plasma-plasmashell.service
