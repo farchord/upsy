@@ -2,6 +2,7 @@
 #pragma once
 
 #include "fakebackend.h"
+#include "releasefinder.h"
 #include "restartpolicy.h"
 #include "updateservice.h"
 
@@ -19,6 +20,7 @@ public:
 
     FakeBackend *backend();
     QString memoryFile() const;
+    ReleaseFinder::System system() const;
     static RestartPolicy::Timing timing();
     /// The user's options, or what the last action wants to show.
     UpdateOptions adjusted(UpdateOptions options) const;
@@ -34,6 +36,8 @@ Q_SIGNALS:
     void optionsChanged();
 
 private:
+    void setNewVersion(const QString &version);
+
     QTemporaryDir m_dir;
     FakeBackend m_backend;
     std::optional<UpdateOptions::Insistence> m_insistence;

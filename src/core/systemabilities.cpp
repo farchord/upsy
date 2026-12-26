@@ -24,20 +24,22 @@ namespace
 struct Backend {
     QLatin1StringView name;
     bool restartFlags;
+    // Whether it can upgrade the whole system during a restart.
+    enum { No, Yes, AfterSimulation } upgrade = No;
 };
 constexpr Backend KnownBackends[]{
-    {"dnf5"_L1, true}, // from the advisories: restart, new login, programs
-    {"zypp"_L1, true}, // the same, from the patches
+    {"dnf5"_L1, true, Backend::Yes}, // from the advisories: restart, new login, programs
+    {"zypp"_L1, true, Backend::AfterSimulation}, // the same, from the patches; only a simulation refreshes the new repositories
     {"apt"_L1, false}, // only for a handful of packages, nothing about the desktop
     {"alpm"_L1, false}, // only for packages called "kernel*", which Arch Linux does not have
-    {"dummy"_L1, true}, // PackageKit's own, for tests
+    {"dummy"_L1, true, Backend::Yes}, // PackageKit's own, for tests
     {"eopkg"_L1, false},
     {"freebsd"_L1, false},
     {"portage"_L1, false},
 };
 
 // The numbers are part of PackageKit's D-Bus interface.
-enum Role { GetDetails = 3, GetUpdateDetail = 8, GetUpdates = 9, RefreshCache = 13, Resolve = 17, UpdatePackages = 22 };
+enum Role { GetDetails = 3, GetUpdateDetail = 8, GetUpdates = 9, RefreshCache = 13, Resolve = 17, UpdatePackages = 22, UpgradeSystem = 33 };
 
 constexpr int FirstWithSoftReboot = 254;
 
@@ -78,6 +80,10 @@ SystemAbilities SystemAbilities::judge(const QString &backend, qulonglong roles,
     result.descriptions = has(GetDetails);
     result.installedVersions = has(Resolve);
     result.installDuringRestart = offlineService;
+    if (known != std::end(KnownBackends) && result.problem == None) {
+        result.systemUpgrade = offlineService && has(UpgradeSystem) && known->upgrade != Backend::No;
+        result.upgradeNeedsSimulation = known->upgrade == Backend::AfterSimulation;
+    }
 #ifdef UPDATER_SINGLE_RESTART
     result.singleRestart = offlineService && majorVersion(systemdVersion) >= FirstWithSoftReboot;
 #else

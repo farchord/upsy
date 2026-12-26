@@ -3,7 +3,7 @@
 %global _empty_manifest_terminate_build 0
 
 Name:           upsy
-Version:        0.7.0
+Version:        0.8.0
 Release:        1%{?dist}
 Summary:        Downloads updates in the background and installs them when you choose
 
@@ -18,6 +18,7 @@ BuildRequires:  gcc-c++
 BuildRequires:  gettext
 BuildRequires:  kf6-rpm-macros
 BuildRequires:  systemd-rpm-macros
+BuildRequires:  cmake(AppStreamQt)
 BuildRequires:  cmake(KF6Config)
 BuildRequires:  cmake(KF6CoreAddons)
 BuildRequires:  cmake(KF6I18n)
@@ -27,6 +28,7 @@ BuildRequires:  cmake(packagekitqt6)
 BuildRequires:  cmake(Qt6Core)
 BuildRequires:  cmake(Qt6DBus)
 BuildRequires:  cmake(Qt6Gui)
+BuildRequires:  cmake(Qt6Network)
 BuildRequires:  cmake(Qt6Test)
 # Its version decides whether the single restart is offered
 BuildRequires:  pkgconfig(systemd)
@@ -42,6 +44,8 @@ Requires:       PackageKit
 Requires:       hicolor-icon-theme
 # Logs which script of a package failed. PackageKit does not say.
 Recommends:     rpm-plugin-syslog
+# Lists the versions of Fedora, with a web page for each.
+Recommends:     fedora-appstream-metadata
 # This package has no user interface of its own.
 Recommends:     (%{name}-plasma if plasma-workspace)
 
@@ -76,7 +80,9 @@ to System Settings.
 %autosetup
 
 %build
-%cmake_kf6 -DBUILD_TESTING=ON
+# Fedora's AppStream file can be weeks late with a new version. This list is not.
+%cmake_kf6 -DBUILD_TESTING=ON \
+    -DUPDATER_RELEASES_URL=https://admin.fedoraproject.org/pkgdb/api/collections/
 %cmake_build
 
 %install
@@ -110,6 +116,9 @@ desktop-file-validate %{buildroot}%{_sysconfdir}/xdg/autostart/%{app_id}.desktop
 %{_kf6_qtplugindir}/plasma/kcms/systemsettings/kcm_upsy.so
 
 %changelog
+* Sat Dec 26 2026 Steve Cossette <farchord@gmail.com> - 0.8.0-1
+- Tell about new versions of the system, and upgrade to them when asked
+
 * Fri Dec 25 2026 Steve Cossette <farchord@gmail.com> - 0.7.0-1
 - Show the details when an update fails
 - Hide what the package manager or systemd cannot do

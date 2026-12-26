@@ -32,6 +32,14 @@ class ControllerTest : public QObject
         controller->start();
     }
 
+    void allowUpgrades()
+    {
+        SystemAbilities abilities;
+        abilities.systemUpgrade = true;
+        controller->setAbilities(abilities);
+        controller->setSystemVersion(u"45"_s);
+    }
+
 private Q_SLOTS:
     void init()
     {
@@ -801,6 +809,163 @@ private Q_SLOTS:
         controller->download();
         QVERIFY(!controller->busy());
         QCOMPARE(backend->calls, QStringList({u"status"_s, u"check"_s}));
+    }
+
+    void upgradesTheSystemOnlyWhenAsked()
+    {
+        allowUpgrades();
+        backend->enabledRepositories = QStringList{u"Main"_s};
+        backend->upgrade = {{u"a"_s, u"2"_s, u"x86_64"_s, u"main"_s, u"Upgrade"_s}, {u"b"_s, u"1"_s, u"x86_64"_s, u"main"_s, u"Remove"_s}};
+        controller->start();
+        QTRY_VERIFY(!controller->busy() && controller->readyToUpgradeSystem());
+        QCOMPARE(controller->repositories(), backend->enabledRepositories);
+        QCOMPARE(backend->calls, QStringList({u"status"_s, u"check"_s}));
+
+        backend->calls.clear();
+        controller->downloadUpgrade(u"46"_s);
+        QTRY_COMPARE(controller->state(), UpdateController::Downloading);
+        QCOMPARE(controller->upgradeVersion(), u"46"_s);
+        QTRY_COMPARE(controller->state(), UpdateController::RestartToUpgrade);
+        QCOMPARE(controller->updates().first().toMap().value(u"name"_s).toString(), u"b"_s); // removals first
+        QVERIFY(!controller->upgradeScheduled());
+        QCOMPARE(backend->calls, QStringList({u"check"_s, u"upgrade 46"_s}));
+
+        // Nothing else may use the package manager now.
+        backend->available = someUpdates;
+        backend->calls.clear();
+        memory->setLastChecked({});
+        controller->setOptions(options);
+        controller->pause(1);
+        controller->resume();
+        controller->installNow();
+        controller->download();
+        QVERIFY(!controller->busy());
+        controller->checkNow();
+        Q_EMIT backend->changedElsewhere();
+        QTRY_VERIFY(!controller->busy());
+        QCOMPARE(backend->calls, QStringList({u"status"_s}));
+        QCOMPARE(controller->state(), UpdateController::RestartToUpgrade);
+        QCOMPARE(controller->updates().size(), 2);
+
+        QSignalSpy ready(controller.get(), &UpdateController::readyToRestart);
+        controller->upgradeAtNextRestart();
+        QTRY_COMPARE(ready.size(), 1);
+        QVERIFY(controller->upgradeScheduled() && !controller->scheduled());
+
+        // After the restart. The old packages' updates are no longer there.
+        backend->available.clear();
+        backend->offline = {};
+        backend->offline.lastInstall = OfflineStatus::Succeeded;
+        memory->setUpgrade(u"an earlier boot"_s, u"46"_s);
+        controller = std::make_unique<UpdateController>(backend.get(), memory.get());
+        allowUpgrades();
+        controller->setSystemVersion(u"46"_s);
+        QSignalSpy installed(controller.get(), &UpdateController::updatesInstalled);
+        controller->start();
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::UpToDate);
+        QCOMPARE(installed.size(), 1);
+        QCOMPARE(installed.first().first().value<UpdateController::Outcome>(), UpdateController::UpgradedSystem);
+        QVERIFY(memory->upgradeInBoot().isEmpty());
+    }
+
+    void updatesComeBeforeAnUpgrade()
+    {
+        allowUpgrades();
+        controller->start();
+        QTRY_VERIFY(!controller->busy() && controller->readyToUpgradeSystem());
+        backend->available = someUpdates; // which came out just now
+        backend->calls.clear();
+        controller->downloadUpgrade(u"46"_s);
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::RestartToInstall);
+        QVERIFY(!controller->readyToUpgradeSystem());
+        controller->downloadUpgrade(u"46"_s);
+        QVERIFY(!controller->busy());
+        QVERIFY(!backend->calls.contains(u"upgrade 46"_s));
+    }
+
+    void noUpgradeWhereItDoesNotWork()
+    {
+        controller->start();
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::UpToDate);
+        QVERIFY(!controller->canUpgradeSystem());
+        controller->downloadUpgrade(u"46"_s);
+        QVERIFY(!controller->busy());
+    }
+
+    void cancelsAnUpgrade()
+    {
+        allowUpgrades();
+        backend->offline.upgradeTo = u"46"_s; // prepared before the last login, or by another program
+        backend->available = someUpdates;
+        controller->start();
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::RestartToUpgrade);
+        QCOMPARE(backend->calls, QStringList({u"status"_s}));
+        controller->cancelUpgrade();
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::RestartToInstall);
+        QCOMPARE(controller->updateCount(), someUpdates.size());
+        QVERIFY(backend->calls.contains(u"cancel upgrade"_s));
+    }
+
+    void noticesThatAnUpgradeWasCancelled()
+    {
+        allowUpgrades();
+        backend->offline.upgradeTo = u"46"_s;
+        controller->start();
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::RestartToUpgrade);
+        backend->offline = {};
+        Q_EMIT backend->changedElsewhere();
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::UpToDate);
+    }
+
+    void failedUpgradeDownload()
+    {
+        allowUpgrades();
+        controller->start();
+        QTRY_VERIFY(!controller->busy() && controller->readyToUpgradeSystem());
+        controller->downloadUpgrade(u"46"_s);
+        QTRY_COMPARE(controller->state(), UpdateController::Downloading);
+        backend->failNext = u"nothing provides b"_s;
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::Error);
+        QCOMPARE(backend->investigatedContext.task, FailureContext::DownloadUpgrade);
+        QCOMPARE(backend->investigatedContext.version, u"46"_s);
+        QVERIFY(controller->failureReport().contains(u"nothing provides b"_s));
+        QVERIFY(controller->readyToUpgradeSystem()); // to try again
+    }
+
+    void failedUpgradeDuringRestart_data()
+    {
+        QTest::addColumn<QString>("version");
+        QTest::addColumn<bool>("clears");
+        QTest::newRow("still old") << u"45"_s << true;
+        QTest::newRow("half done") << u"46"_s << true;
+        QTest::newRow("no network") << u"45"_s << false;
+    }
+
+    void failedUpgradeDuringRestart()
+    {
+        QFETCH(QString, version);
+        QFETCH(bool, clears);
+        allowUpgrades();
+        controller->setSystemVersion(version);
+        memory->setUpgrade(u"an earlier boot"_s, u"46"_s);
+        backend->offline.upgradeTo = u"46"_s; // PackageKit leaves this behind
+        backend->offline.lastInstall = OfflineStatus::Failed;
+        backend->offline.lastError = u"no space"_s;
+        if (!clears) {
+            connect(backend.get(), &UpdateBackend::offlineStatus, this, [this] {
+                backend->failNext = u"no network"_s;
+            });
+        }
+        QSignalSpy installed(controller.get(), &UpdateController::updatesInstalled);
+        controller->start();
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::Error);
+        QCOMPARE(installed.size(), 0);
+        QCOMPARE(backend->investigatedContext.task, FailureContext::UpgradeDuringRestart);
+        QVERIFY(controller->errorText().contains(u"no space"_s));
+        QCOMPARE(controller->readyToUpgradeSystem(), clears);
+        QVERIFY(memory->failureReport().contains(u"no space"_s));
+        controller->checkNow();
+        QTRY_VERIFY(!controller->busy() && controller->state() == (clears ? UpdateController::UpToDate : UpdateController::RestartToUpgrade));
     }
 };
 

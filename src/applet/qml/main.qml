@@ -11,6 +11,7 @@ PlasmoidItem {
     id: root
 
     property bool showReport: false
+    property bool showUpgrade: false
 
     switchWidth: Kirigami.Units.gridUnit * 10
     switchHeight: Kirigami.Units.gridUnit * 10
@@ -40,6 +41,8 @@ PlasmoidItem {
         client: updateClient
         showReport: root.showReport && updateClient.failureReport.length > 0
         onReportRequested: show => root.showReport = show
+        showUpgrade: root.showUpgrade && !root.showReport && updateClient.newVersion.length > 0
+        onUpgradeRequested: show => root.showUpgrade = show
     }
 
     UpdateClient {
@@ -47,6 +50,7 @@ PlasmoidItem {
 
         onShowRequested: {
             root.showReport = false;
+            root.showUpgrade = false;
             root.expanded = true;
         }
     }

@@ -36,6 +36,9 @@ QString StatePresenter::title() const
     case UpdateController::UpdatesAvailable:
         return i18ncp("@info:status", "%1 update available", "%1 updates available", m_controller->updateCount());
     case UpdateController::Downloading:
+        if (!m_controller->upgradeVersion().isEmpty()) {
+            return i18nc("@info:status %1 is a system and its version", "Downloading %1 (%2%)", upgradeName(), m_controller->progress());
+        }
         return i18nc("@info:status", "Downloading updates (%1%)", m_controller->progress());
     case UpdateController::Installing:
         return i18nc("@info:status", "Installing updates (%1%)", m_controller->progress());
@@ -43,6 +46,8 @@ QString StatePresenter::title() const
         return i18nc("@info:status", "Restart to install updates");
     case UpdateController::RestartToFinish:
         return i18nc("@info:status", "Restart to finish updating");
+    case UpdateController::RestartToUpgrade:
+        return i18nc("@info:status %1 is a system and its version", "%1 is ready to install", upgradeName());
     case UpdateController::AppsNeedRestart:
         return m_controller->logOutNeeded() ? i18nc("@info:status", "Log out to finish updating")
                                             : i18nc("@info:status", "Updated, some programs need restarting");
@@ -52,6 +57,11 @@ QString StatePresenter::title() const
         break;
     }
     return i18nc("@info:status", "Something went wrong");
+}
+
+QString StatePresenter::upgradeName() const
+{
+    return KOSRelease().name() + u' ' + m_controller->upgradeVersion();
 }
 
 QString StatePresenter::programNames() const
@@ -112,6 +122,11 @@ QString StatePresenter::details() const
         return i18nc("@info", "The updates are downloaded. Nothing is installed until you choose how.");
     case UpdateController::RestartToFinish:
         return i18nc("@info", "The updates are installed, but the system is still using older files.") + automaticNote();
+    case UpdateController::RestartToUpgrade:
+        if (m_controller->upgradeScheduled()) {
+            return i18nc("@info", "The next restart installs it, and the computer cannot be used meanwhile. That can take an hour or more.");
+        }
+        return i18nc("@info", "It is downloaded, and waits until you start it here. There are no other updates until you install or cancel it.");
     case UpdateController::AppsNeedRestart:
         if (m_controller->logOutNeeded()) {
             return i18nc("@info", "The updates are installed. Log out and in again when it suits you, no restart needed.");

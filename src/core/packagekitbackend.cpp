@@ -16,6 +16,7 @@
 #include <QDBusPendingReply>
 #include <QMetaEnum>
 #include <QSet>
+#include <QSysInfo>
 
 #include <algorithm>
 #include <chrono>
@@ -211,10 +212,15 @@ void PackageKitBackend::readOffline(std::function<void(const Offline &)> done)
             return;
         }
         const QVariantMap values = reply.value();
+        QString upgradeTo;
+        if (values.value(u"UpgradePrepared"_s).toBool()) {
+            upgradeTo = qdbus_cast<QVariantMap>(values.value(u"PreparedUpgrade"_s)).value(u"version"_s, u"?"_s).toString();
+        }
         done({
             .prepared = values.value(u"UpdatePrepared"_s).toBool(),
             .triggered = values.value(u"UpdateTriggered"_s).toBool(),
-            .systemUpgrade = values.value(u"UpgradePrepared"_s).toBool() || values.value(u"UpgradeTriggered"_s).toBool(),
+            .upgradeTo = upgradeTo,
+            .upgradeTriggered = values.value(u"UpgradeTriggered"_s).toBool(),
         });
     });
 }
@@ -238,6 +244,8 @@ void PackageKitBackend::queryOfflineStatus()
                 OfflineStatus status;
                 status.staged = offline.prepared && ours;
                 status.scheduled = offline.triggered;
+                status.upgradeTo = offline.upgradeTo;
+                status.upgradeScheduled = offline.upgradeTriggered;
                 if (reply.type() == QDBusMessage::ReplyMessage) {
                     const bool success = reply.arguments().value(0).toBool();
                     status.lastInstall = success ? OfflineStatus::Succeeded : OfflineStatus::Failed;
@@ -256,6 +264,38 @@ void PackageKitBackend::forgetLastInstall()
         if (reply.type() == QDBusMessage::ErrorMessage) {
             qWarning("Could not clear the last result: %s", qUtf8Printable(reply.errorMessage()));
         }
+    });
+}
+
+void PackageKitBackend::failWaitingUpgrade()
+{
+    fail(tr("An upgrade of the whole system is waiting for a restart. Finish or cancel it first."));
+}
+
+/// Whether PackageKit may still be thinking of another version of the system.
+///
+/// Its dnf5 backend (seen in 1.4.1) keeps looking at the repositories of the new
+/// version after it has simulated or downloaded an upgrade, for any program. It
+/// then lists the packages of the new version as ordinary updates. Installing
+/// some of those would mix two versions. Refreshing brings it back.
+void PackageKitBackend::readUpgradeTraces(std::function<void(bool)> done)
+{
+    if (!m_abilities.systemUpgrade) {
+        done(false);
+        return;
+    }
+    auto ask = [this](Transaction::Role role, std::function<void(uint)> answer) {
+        auto watcher = new QDBusPendingCallWatcher(PackageKit::Daemon::getTimeSinceAction(role), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, answer = std::move(answer)] {
+            watcher->deleteLater();
+            const QDBusPendingReply<uint> reply = *watcher;
+            answer(reply.isError() ? std::numeric_limits<uint>::max() : reply.value()); // the highest value means never
+        });
+    };
+    ask(Transaction::RoleUpgradeSystem, [ask, done = std::move(done)](uint upgrade) {
+        ask(Transaction::RoleRefreshCache, [upgrade, done](uint refresh) {
+            done(upgrade < refresh);
+        });
     });
 }
 
@@ -356,6 +396,10 @@ void PackageKitBackend::addDescriptions(const QStringList &ids, const QList<Pend
 void PackageKitBackend::check(bool refresh, Scope scope, bool mayCancel)
 {
     readOffline([this, refresh, scope, mayCancel](const Offline &offline) {
+        if (!offline.upgradeTo.isEmpty()) {
+            failWaitingUpgrade(); // prepared by another program just now
+            return;
+        }
         readPrepared([this, refresh, scope, mayCancel, offline](const QStringList &before) {
             auto look = [this, scope, before] {
                 findUpdates(scope, [this, before](const QStringList &ids) {
@@ -383,13 +427,17 @@ void PackageKitBackend::check(bool refresh, Scope scope, bool mayCancel)
                     });
                 });
             };
-            // Refreshing cancels a scheduled install, even another program's
-            // upgrade to the next release. What is known has to do until then.
-            if (refresh && m_abilities.refresh && (!offline.triggered || mayCancel) && !offline.systemUpgrade) {
-                run(PackageKit::Daemon::refreshCache(true), false, look);
-            } else {
-                look();
-            }
+            readUpgradeTraces([this, refresh, mayCancel, offline, look](bool confused) {
+                // Refreshing cancels a scheduled install. What is known has to do until then.
+                const bool mayRefresh = m_abilities.refresh && (!offline.triggered || mayCancel);
+                if (confused && !mayRefresh) {
+                    fail(tr("Another program has looked at a new version of the system, and PackageKit is still confused by that. It will be fine after a restart."));
+                } else if (mayRefresh && (refresh || confused)) {
+                    run(PackageKit::Daemon::refreshCache(true), false, look);
+                } else {
+                    look();
+                }
+            });
         });
     });
 }
@@ -430,8 +478,8 @@ void PackageKitBackend::stage(bool interactive)
 void PackageKitBackend::installNow(bool interactive)
 {
     readOffline([this, interactive](const Offline &offline) {
-        if (offline.systemUpgrade) {
-            fail(tr("An upgrade of the whole system is waiting for a restart. Finish or cancel it first."));
+        if (!offline.upgradeTo.isEmpty()) {
+            failWaitingUpgrade();
             return;
         }
         confirmWanted([this, interactive] {
@@ -460,8 +508,8 @@ void PackageKitBackend::installNow(bool interactive)
 void PackageKitBackend::schedule(AfterInstall after, bool interactive)
 {
     readOffline([this, after, interactive](const Offline &offline) {
-        if (offline.systemUpgrade) {
-            fail(tr("An upgrade of the whole system is waiting for a restart. Finish or cancel it first."));
+        if (!offline.upgradeTo.isEmpty()) {
+            failWaitingUpgrade();
             return;
         }
         const QString action = after == AfterInstall::PowerOff ? u"power-off"_s : u"reboot"_s;
@@ -483,6 +531,113 @@ void PackageKitBackend::unschedule(bool interactive)
             return;
         }
         Q_EMIT unscheduled();
+    });
+}
+
+void PackageKitBackend::prepareUpgrade(const QString &version)
+{
+    if (!m_abilities.upgradeNeedsSimulation) {
+        downloadUpgrade(version);
+        return;
+    }
+    const auto simulation = PackageKit::Daemon::upgradeSystem(version, Transaction::UpgradeKindDefault, Transaction::TransactionFlagOnlyTrusted | Transaction::TransactionFlagSimulate);
+    tryRun(simulation, true, [this, version](const QString &error) {
+        if (error.isEmpty()) {
+            downloadUpgrade(version);
+            return;
+        }
+        tryRun(PackageKit::Daemon::refreshCache(true), false, [this, error, code = m_errorCode](const QString &) {
+            m_errorCode = code;
+            fail(error);
+        });
+    });
+}
+
+void PackageKitBackend::downloadUpgrade(const QString &version)
+{
+    const auto transaction = PackageKit::Daemon::upgradeSystem(version, Transaction::UpgradeKindDefault, Transaction::TransactionFlagOnlyTrusted | Transaction::TransactionFlagOnlyDownload);
+    const auto changes = std::make_shared<QHash<QString, PendingUpdate>>();
+    connect(transaction, &Transaction::package, this, [changes](Transaction::Info info, const QString &id) {
+        const QString action = actionName(info);
+        // It also announces each download.
+        if (!action.isEmpty() && action != "Other"_L1) {
+            changes->insert(id, {.name = Transaction::packageName(id), .version = Transaction::packageVersion(id), .arch = Transaction::packageArch(id), .repository = Transaction::packageData(id), .action = action});
+        }
+    });
+    connect(transaction, &Transaction::percentageChanged, this, [this, transaction] {
+        if (transaction->status() == Transaction::StatusDownload && transaction->percentage() <= 100) {
+            Q_EMIT progress(int(transaction->percentage()));
+        }
+    });
+    tryRun(transaction, true, [this, changes, version](const QString &result) {
+        QString error = result;
+        if (error.isEmpty() && changes->isEmpty()) {
+            // Seen when the repositories do not have that version (yet). DNF skips them.
+            error = tr("The repositories have no packages for version %1.").arg(version);
+        }
+        if (error.isEmpty()) {
+            QList<PendingUpdate> list = changes->values();
+            std::ranges::sort(list, {}, &PendingUpdate::name);
+            Q_EMIT upgradePrepared(list);
+            return;
+        }
+        // See readUpgradeTraces().
+        tryRun(PackageKit::Daemon::refreshCache(true), false, [this, error, code = m_errorCode](const QString &) {
+            m_errorCode = code;
+            fail(error);
+        });
+    });
+}
+
+void PackageKitBackend::scheduleUpgrade()
+{
+    callOffline(u"TriggerUpgrade"_s, {u"reboot"_s}, true, [this](const QDBusMessage &reply) {
+        if (reply.type() == QDBusMessage::ErrorMessage) {
+            fail(reply.errorMessage());
+            return;
+        }
+        Q_EMIT scheduled();
+    });
+}
+
+void PackageKitBackend::cancelUpgrade(bool interactive)
+{
+    // Refreshing throws the prepared upgrade away, and its schedule as well.
+    // But without a network it may fail, so the schedule goes first.
+    auto forget = [this] {
+        run(PackageKit::Daemon::refreshCache(true), false, [this] {
+            Q_EMIT upgradeCancelled();
+        });
+    };
+    readOffline([this, interactive, forget](const Offline &offline) {
+        if (!offline.upgradeTriggered) {
+            forget();
+            return;
+        }
+        callOffline(u"Cancel"_s, {}, interactive, [this, forget](const QDBusMessage &reply) {
+            if (reply.type() == QDBusMessage::ErrorMessage) {
+                fail(reply.errorMessage());
+                return;
+            }
+            forget();
+        });
+    });
+}
+
+void PackageKitBackend::findRepositories()
+{
+    const auto transaction = PackageKit::Daemon::getRepoList();
+    const auto names = std::make_shared<QStringList>();
+    connect(transaction, &Transaction::repoDetail, this, [names](const QString &id, const QString &description, bool enabled) {
+        if (enabled) {
+            names->append(description.isEmpty() ? id : description);
+        }
+    });
+    tryRun(transaction, false, [this, names](const QString &error) {
+        if (error.isEmpty()) {
+            names->sort(Qt::CaseInsensitive);
+            Q_EMIT repositories(*names);
+        }
     });
 }
 
@@ -520,7 +675,7 @@ void PackageKitBackend::readLogs(const FailureContext &context, std::function<vo
             });
         });
     };
-    if (context.task != FailureContext::InstallDuringRestart) {
+    if (context.task != FailureContext::InstallDuringRestart && context.task != FailureContext::UpgradeDuringRestart) {
         readBoth({"--since=@"_L1 + QString::number(context.since.toSecsSinceEpoch())});
         return;
     }
@@ -551,6 +706,10 @@ void PackageKitBackend::investigate(const FailureContext &context)
                 facts.command = u"sudo dnf check-upgrade --refresh"_s;
             } else if (context.task == FailureContext::Download) {
                 facts.command = u"sudo dnf upgrade --downloadonly"_s;
+            } else if (context.task == FailureContext::DownloadUpgrade || context.task == FailureContext::UpgradeDuringRestart) {
+                facts.command = QSysInfo::productVersion() == context.version
+                    ? u"sudo dnf distro-sync"_s // it got far enough to finish without another restart
+                    : "sudo dnf system-upgrade download --releasever="_L1 + context.version + "\n  sudo dnf offline reboot"_L1;
             } else if (const auto missing = FailureReport::outcome(context.attempted, facts).missing; !missing.isEmpty()) {
                 QStringList upgrade;
                 for (const PendingUpdate &update : missing) {

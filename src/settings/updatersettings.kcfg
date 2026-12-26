@@ -31,6 +31,10 @@
             <label>Download updates as soon as they are found</label>
             <default>true</default>
         </entry>
+        <entry name="announceReleases" key="AnnounceReleases" type="Bool">
+            <label>Look for new versions of the system</label>
+            <default>true</default>
+        </entry>
         <entry name="singleRestart" key="SingleRestart" type="Bool">
             <label>Use a soft reboot to save one of the two restarts</label>
             <default>false</default>

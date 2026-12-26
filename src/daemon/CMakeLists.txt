@@ -15,6 +15,7 @@ target_compile_definitions(upsy PRIVATE
     TRANSLATION_DOMAIN="upsy"
     UPDATER_VERSION="${PROJECT_VERSION}"
     UPDATER_NAME="${UPDATER_NAME}"
+    UPDATER_RELEASES_URL="${UPDATER_RELEASES_URL}"
 )
 target_link_libraries(upsy PRIVATE
     updatecore

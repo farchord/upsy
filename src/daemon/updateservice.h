@@ -5,6 +5,7 @@
 
 #include <functional>
 
+class ReleaseFinder;
 class SessionRestarter;
 class RestartPolicy;
 class StatePresenter;
@@ -33,6 +34,18 @@ class UpdateService : public QObject
     Q_PROPERTY(bool CanInstallDuringRestart READ canInstallDuringRestart)
     /// All about the error, or else about the last install that failed, as plain text. May be empty.
     Q_PROPERTY(QString FailureReport READ failureReport)
+    /// The next version of the system, such as "46", and its name with that. Empty if there is none.
+    Q_PROPERTY(QString NewVersion READ newVersion)
+    Q_PROPERTY(QString NewVersionName READ newVersionName)
+    /// A web page about it. May be empty.
+    Q_PROPERTY(QString NewVersionDetails READ newVersionDetails)
+    /// Whether this system can upgrade itself at all, and whether DownloadUpgrade() works right now.
+    Q_PROPERTY(bool CanUpgradeSystem READ canUpgradeSystem)
+    Q_PROPERTY(bool ReadyToUpgradeSystem READ readyToUpgradeSystem)
+    /// Whether the next restart upgrades the system.
+    Q_PROPERTY(bool UpgradeScheduled READ upgradeScheduled)
+    /// The names of all enabled repositories.
+    Q_PROPERTY(QStringList Repositories READ repositories)
     /// When the computer restarts by itself, in milliseconds since 1970. 0 if no countdown runs.
     Q_PROPERTY(qlonglong RestartAt READ restartAt)
     /// How often Snooze() can still put that off.
@@ -53,6 +66,8 @@ public:
     /// None of the arguments is owned.
     UpdateService(UpdateController *controller, RestartPolicy *policy, const StatePresenter *presenter, RestartFunction restart, QObject *parent = nullptr);
 
+    /// Not owned. Without one, no new versions of the system are shown.
+    void setReleaseFinder(ReleaseFinder *finder);
     /// What LogOut() does. Must ask the user first.
     void setLogOutFunction(const std::function<void()> &logOut);
     void setDemoActions(const QList<DemoAction> &actions);
@@ -75,6 +90,13 @@ public:
     bool logOutNeeded() const;
     bool canInstallDuringRestart() const;
     QString failureReport() const;
+    QString newVersion() const;
+    QString newVersionName() const;
+    QString newVersionDetails() const;
+    bool canUpgradeSystem() const;
+    bool readyToUpgradeSystem() const;
+    bool upgradeScheduled() const;
+    QStringList repositories() const;
     qlonglong restartAt() const;
     int snoozesLeft() const;
     QList<QVariantMap> updates() const;
@@ -91,6 +113,10 @@ public Q_SLOTS:
     void CancelInstallAtNextRestart();
     void UpdateAndRestart();
     void UpdateAndPowerOff();
+    /// Downloads NewVersion. Nothing is installed before UpgradeAndRestart().
+    void DownloadUpgrade();
+    void UpgradeAndRestart();
+    void CancelUpgrade();
     void Restart();
     void LogOut();
     void Pause(int days);
@@ -112,6 +138,7 @@ private:
     RestartPolicy *const m_policy;
     const StatePresenter *const m_presenter;
     const RestartFunction m_restart;
+    ReleaseFinder *m_finder = nullptr;
     std::function<void()> m_logOut;
     QList<DemoAction> m_demoActions;
     QVariantMap m_announced;

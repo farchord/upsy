@@ -8,6 +8,7 @@ add_library(updatecore STATIC
     fakebackend.cpp fakebackend.h
     outdatedprograms.cpp outdatedprograms.h
     packagekitbackend.cpp packagekitbackend.h
+    releasefinder.cpp releasefinder.h
     restartguard.h
     restartpackages.cpp restartpackages.h
     restartpolicy.cpp restartpolicy.h
@@ -20,7 +21,7 @@ add_library(updatecore STATIC
 # Also linked into the System Settings page, which is a plugin.
 set_target_properties(updatecore PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(updatecore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(updatecore PUBLIC Qt6::Core Qt6::DBus PK::packagekitqt6)
+target_link_libraries(updatecore PUBLIC Qt6::Core Qt6::DBus Qt6::Network PK::packagekitqt6 AppStreamQt)
 if(SINGLE_RESTART)
     target_compile_definitions(updatecore PUBLIC UPDATER_SINGLE_RESTART)
 endif()

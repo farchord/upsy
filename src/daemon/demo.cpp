@@ -3,6 +3,8 @@
 
 #include <KLocalizedString>
 
+#include <QFile>
+
 using namespace Qt::StringLiterals;
 
 namespace
@@ -43,6 +45,18 @@ FailureFacts failure()
     return facts;
 }
 
+/// A new version of the system.
+QList<PendingUpdate> upgradeChanges()
+{
+    return {
+        {u"fedora-release-kde"_s, u"46-1"_s, u"noarch"_s, u"fedora"_s, u"Upgrade"_s, {}, {}},
+        {u"firefox"_s, u"0:152.0-1.fc46"_s, u"x86_64"_s, u"fedora"_s, u"Upgrade"_s, {}, {}},
+        {u"kernel-core"_s, u"0:7.4.2-300.fc46"_s, u"x86_64"_s, u"fedora"_s, u"Install"_s, {}, {}},
+        {u"old-codec-library"_s, u"1.2-3.fc45"_s, u"x86_64"_s, u"installed"_s, u"Remove"_s, {}, {}},
+        {u"plasma-workspace"_s, u"0:6.8.1-1.fc46"_s, u"x86_64"_s, u"fedora"_s, u"Upgrade"_s, {}, {}},
+    };
+}
+
 /// Nothing that the Smart mode would hold back.
 QList<PendingUpdate> programUpdates()
 {
@@ -54,6 +68,24 @@ Demo::Demo()
     : m_backend(500)
 {
     m_backend.available = systemUpdates();
+    m_backend.upgrade = upgradeChanges();
+    m_backend.enabledRepositories = QStringList{u"Copr repo for upsy owned by somebody"_s, u"Fedora 45 - x86_64"_s, u"Fedora 45 - x86_64 - Updates"_s, u"RPM Fusion for Fedora 45 - Free"_s};
+}
+
+ReleaseFinder::System Demo::system() const
+{
+    return {.name = u"Fedora Linux"_s, .version = u"45"_s, .homepage = u"https://fedoraproject.org/"_s, .metainfo = m_dir.filePath(u"system.metainfo.xml"_s)};
+}
+
+void Demo::setNewVersion(const QString &version)
+{
+    QFile file(system().metainfo);
+    if (version.isEmpty()) {
+        file.remove();
+    } else if (file.open(QIODevice::WriteOnly)) {
+        file.write(u"<component type=\"operating-system\"><id>org.fedoraproject.fedora</id><name>Fedora Linux</name><summary>Demo</summary>"
+                   "<releases><release version=\"%1\" type=\"stable\"/></releases></component>"_s.arg(version).toUtf8());
+    }
 }
 
 FakeBackend *Demo::backend()
@@ -96,6 +128,7 @@ QList<UpdateService::DemoAction> Demo::actions(UpdateController *controller, Upd
         QStringList programs = {};
         bool failed = false; // while installing during a restart
         std::optional<UpdateOptions::Insistence> insistence = {};
+        QString newVersion = {}; // of the system
     };
     // Starts over, whatever the demo was showing.
     auto show = [this, controller, memory](const Scene &scene) {
@@ -114,6 +147,8 @@ QList<UpdateService::DemoAction> Demo::actions(UpdateController *controller, Upd
                 memory->setScheduledInBoot(u"the one before"_s);
                 memory->setStagedUpdates(scene.updates);
             }
+            setNewVersion(scene.newVersion);
+            controller->setSystemVersion(u"45"_s);
             m_insistence = scene.insistence;
             controller->start();
             Q_EMIT optionsChanged();
@@ -125,6 +160,7 @@ QList<UpdateService::DemoAction> Demo::actions(UpdateController *controller, Upd
         {i18nc("@action:inmenu", "Demo: Find updates that need a new login"), show({.updates = sessionUpdates()})},
         {i18nc("@action:inmenu", "Demo: Find system updates"), show({.updates = systemUpdates()})},
         {i18nc("@action:inmenu", "Demo: Find nothing"), show({})},
+        {i18nc("@action:inmenu", "Demo: Find a new version of the system"), show({.updates = {}, .newVersion = u"46"_s})},
         {i18nc("@action:inmenu", "Demo: Fail"), show({.updates = systemUpdates(), .failed = true})},
         {i18nc("@action:inmenu", "Demo: Quiet"), show({.updates = systemUpdates(), .insistence = UpdateOptions::Quiet})},
         {i18nc("@action:inmenu", "Demo: Remind me"), show({.updates = systemUpdates(), .insistence = UpdateOptions::Remind})},
@@ -139,6 +175,14 @@ void Demo::pretendRestart(UpdateController *controller, UpdateMemory *memory)
         m_backend.available.clear();
         m_backend.offline = {};
         memory->setScheduledInBoot(u"the one before"_s);
+    }
+    if (m_backend.offline.upgradeScheduled) {
+        m_backend.offline = {};
+        memory->setUpgrade(u"the one before"_s, u"46"_s);
+        controller->setSystemVersion(u"46"_s);
+        memory->setNextRelease({});
+        setNewVersion({});
+        Q_EMIT optionsChanged();
     }
     memory->setRestartNeededInBoot({});
     memory->setLogOutNeededInSession({});

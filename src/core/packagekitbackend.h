@@ -36,6 +36,10 @@ public:
     void schedule(AfterInstall after, bool interactive) override;
     void unschedule(bool interactive) override;
     void installNow(bool interactive) override;
+    void prepareUpgrade(const QString &version) override;
+    void scheduleUpgrade() override;
+    void cancelUpgrade(bool interactive) override;
+    void findRepositories() override;
     void findOutdatedPrograms() override;
     void investigate(const FailureContext &context) override;
 
@@ -47,7 +51,8 @@ private:
     struct Offline {
         bool prepared = false;
         bool triggered = false;
-        bool systemUpgrade = false; // prepared or triggered, by another program
+        QString upgradeTo = {}; // the version of a prepared system upgrade, maybe another program's
+        bool upgradeTriggered = false;
     };
 
     /// Calls `done` if the transaction succeeds, and fails the operation otherwise.
@@ -57,11 +62,14 @@ private:
     void callOffline(const QString &method, const QVariantList &arguments, bool interactive, std::function<void(const QDBusMessage &)> done);
     void readOffline(std::function<void(const Offline &)> done);
     void readPrepared(std::function<void(const QStringList &)> done);
+    void readUpgradeTraces(std::function<void(bool)> done);
+    void failWaitingUpgrade();
     void findUpdates(Scope scope, std::function<void(const QStringList &)> done);
     void describe(std::function<void(const QList<PendingUpdate> &)> done);
     void addDescriptions(const QStringList &ids, const QList<PendingUpdate> &updates, std::function<void(const QList<PendingUpdate> &)> done);
     void confirmWanted(std::function<void()> done);
     void download(bool interactive, std::function<void()> done);
+    void downloadUpgrade(const QString &version);
     void fail(const QString &message);
     void readInstalled(const QStringList &names, std::function<void(bool known, const QHash<QString, QStringList> &versions)> done);
     void readLogs(const FailureContext &context, std::function<void(const QString &log, const QString &command, const QString &otherErrors)> done);

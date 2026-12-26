@@ -21,6 +21,10 @@ Urgency=Critical
 Name=Updates installed
 Action=Popup
 
+[Event/newVersion]
+Name=New version of the system
+Action=Popup
+
 [Event/error]
 Name=Update problem
 Action=Popup

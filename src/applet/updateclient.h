@@ -30,6 +30,13 @@ class UpdateClient : public QObject
     Q_PROPERTY(bool logOutNeeded READ logOutNeeded NOTIFY changed)
     Q_PROPERTY(bool canInstallDuringRestart READ canInstallDuringRestart NOTIFY changed)
     Q_PROPERTY(QString failureReport READ failureReport NOTIFY changed)
+    Q_PROPERTY(QString newVersion READ newVersion NOTIFY changed)
+    Q_PROPERTY(QString newVersionName READ newVersionName NOTIFY changed)
+    Q_PROPERTY(QString newVersionDetails READ newVersionDetails NOTIFY changed)
+    Q_PROPERTY(bool canUpgradeSystem READ canUpgradeSystem NOTIFY changed)
+    Q_PROPERTY(bool readyToUpgradeSystem READ readyToUpgradeSystem NOTIFY changed)
+    Q_PROPERTY(bool upgradeScheduled READ upgradeScheduled NOTIFY changed)
+    Q_PROPERTY(QStringList repositories READ repositories NOTIFY changed)
     Q_PROPERTY(qlonglong restartAt READ restartAt NOTIFY changed)
     Q_PROPERTY(int snoozesLeft READ snoozesLeft NOTIFY changed)
     Q_PROPERTY(QVariantList updates READ updates NOTIFY updatesChanged)
@@ -48,6 +55,13 @@ public:
     bool logOutNeeded() const;
     bool canInstallDuringRestart() const;
     QString failureReport() const;
+    QString newVersion() const;
+    QString newVersionName() const;
+    QString newVersionDetails() const;
+    bool canUpgradeSystem() const;
+    bool readyToUpgradeSystem() const;
+    bool upgradeScheduled() const;
+    QStringList repositories() const;
     qlonglong restartAt() const;
     int snoozesLeft() const;
     QVariantList updates() const;
@@ -63,6 +77,9 @@ public:
     Q_INVOKABLE void cancelInstallAtNextRestart();
     Q_INVOKABLE void updateAndRestart();
     Q_INVOKABLE void updateAndPowerOff();
+    Q_INVOKABLE void downloadUpgrade();
+    Q_INVOKABLE void upgradeAndRestart();
+    Q_INVOKABLE void cancelUpgrade();
     Q_INVOKABLE void restart();
     Q_INVOKABLE void logOut();
     Q_INVOKABLE void pause(int days);

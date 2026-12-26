@@ -3,6 +3,7 @@
 #include "demo.h"
 #include "notifier.h"
 #include "packagekitbackend.h"
+#include "releasefinder.h"
 #include "sessionrestarter.h"
 #include "statepresenter.h"
 #include "systemabilities.h"
@@ -117,10 +118,13 @@ int run(int argc, char **argv, QString *startNext)
         policy.setOptions(chosen);
     };
     applyOptions();
+    // The address is only for releases of the distribution, so the demo does without.
+    ReleaseFinder finder(demo ? pretend->system() : ReleaseFinder::System::current(), demo ? QUrl() : QUrl(QStringLiteral(UPDATER_RELEASES_URL)), &memory);
     const auto watcher = KConfigWatcher::create(settings.sharedConfig());
     QObject::connect(watcher.data(), &KConfigWatcher::configChanged, &app, [&] {
         settings.load();
         applyOptions();
+        finder.setEnabled(settings.announceReleases());
     });
 
     StatePresenter presenter(&controller, &policy);
@@ -153,9 +157,18 @@ int run(int argc, char **argv, QString *startNext)
             restarter.promptLogOut();
         }
     });
+    service.setReleaseFinder(&finder);
+    QObject::connect(&finder, &ReleaseFinder::changed, &notifier, [&] {
+        notifier.announceRelease(finder, &memory);
+    });
     if (demo) {
         service.setDemoActions(pretend->actions(&controller, &memory));
-        QObject::connect(pretend.get(), &Demo::optionsChanged, &app, applyOptions);
+        QObject::connect(pretend.get(), &Demo::optionsChanged, &app, [&] {
+            applyOptions();
+            // Forget what the last scene has found.
+            finder.setEnabled(false);
+            finder.setEnabled(settings.announceReleases());
+        });
     }
 
     // A demo runs next to the real thing, and the widget shows the demo meanwhile.
@@ -185,7 +198,11 @@ int run(int argc, char **argv, QString *startNext)
         replacedTimer.start(30s);
     }
 
+    finder.setEnabled(settings.announceReleases());
     if (demo) {
+        SystemAbilities everything;
+        everything.systemUpgrade = true;
+        controller.setAbilities(everything);
         controller.start();
     } else {
         QObject::connect(&system, &AbilitiesReader::finished, &app, [&](const SystemAbilities &abilities) {

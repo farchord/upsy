@@ -23,6 +23,10 @@ add_executable(systemabilitiestest systemabilitiestest.cpp)
 target_link_libraries(systemabilitiestest PRIVATE updatecore Qt6::Test)
 add_test(NAME systemabilitiestest COMMAND systemabilitiestest)
 
+add_executable(releasefindertest releasefindertest.cpp)
+target_link_libraries(releasefindertest PRIVATE updatecore Qt6::Test)
+add_test(NAME releasefindertest COMMAND releasefindertest)
+
 add_executable(coretranslatortest coretranslatortest.cpp ../src/daemon/coretranslator.cpp)
 target_include_directories(coretranslatortest PRIVATE ../src/daemon)
 target_compile_definitions(coretranslatortest PRIVATE TRANSLATION_DOMAIN="upsy")

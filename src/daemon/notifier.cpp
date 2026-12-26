@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "notifier.h"
 
+#include "releasefinder.h"
 #include "restartpolicy.h"
 #include "statepresenter.h"
 
 #include <KLocalizedString>
+#include <KOSRelease>
 
 #include <QLocale>
 
@@ -19,6 +21,12 @@ Notifier::Notifier(const UpdateController *controller, RestartPolicy *policy, co
     connect(controller, &UpdateController::stateChanged, this, &Notifier::refresh);
     connect(controller, &UpdateController::updatesInstalled, this, [this](UpdateController::Outcome outcome) {
         if (m_policy->insistence() == UpdateOptions::Quiet) {
+            return;
+        }
+        if (outcome == UpdateController::UpgradedSystem) {
+            notify(u"updatesInstalled"_s,
+                   i18nc("@title:notification", "Upgrade finished"),
+                   i18nc("@info %1 is a system and its version", "Welcome to %1.", KOSRelease().prettyName()));
             return;
         }
         notify(u"updatesInstalled"_s,
@@ -56,6 +64,7 @@ void Notifier::announceState()
         break;
     case UpdateController::RestartToInstall:
     case UpdateController::RestartToFinish:
+    case UpdateController::RestartToUpgrade:
     case UpdateController::AppsNeedRestart:
         notify(u"restartNeeded"_s, m_presenter->title(), m_presenter->details());
         break;
@@ -65,6 +74,19 @@ void Notifier::announceState()
     default:
         break;
     }
+}
+
+void Notifier::announceRelease(const ReleaseFinder &finder, UpdateMemory *memory)
+{
+    const auto next = finder.next();
+    if (!next || next->version == memory->announcedRelease() || m_policy->insistence() == UpdateOptions::Quiet
+        || memory->pausedUntil() > QDateTime::currentDateTime()) {
+        return;
+    }
+    memory->setAnnouncedRelease(next->version);
+    notify(u"newVersion"_s,
+           i18nc("@title:notification %1 is a system and its version", "%1 is available", finder.system().name + u' ' + next->version),
+           i18nc("@info", "There is no hurry. Your system stays as it is until you decide to upgrade."));
 }
 
 void Notifier::showCountdown()

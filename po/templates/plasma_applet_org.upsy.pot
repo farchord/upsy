@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Upsy\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 15:12+0000\n"
+"POT-Creation-Date: 2026-12-26 00:59+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,139 +18,206 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: src/applet/qml/UpdatesView.qml:108
+#: src/applet/qml/UpdatesView.qml:64
+msgctxt "@title %1 is a system and its version"
+msgid "Upgrade to %1"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:112
 msgctxt "@info %1 is minutes and seconds"
 msgid "Installing by itself in %1."
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:109
+#: src/applet/qml/UpdatesView.qml:113
 msgctxt "@info %1 is minutes and seconds"
 msgid "Restarting by itself in %1. Please save your work."
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:116
+#: src/applet/qml/UpdatesView.qml:120
 msgctxt "@action:button"
 msgid "Later (once more)"
 msgid_plural "Later (%1 times left)"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/applet/qml/UpdatesView.qml:128
+#: src/applet/qml/UpdatesView.qml:132 src/applet/qml/UpdatesView.qml:153
 msgctxt "@action:button"
 msgid "Back"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:133
+#: src/applet/qml/UpdatesView.qml:137
 msgctxt "@action:button"
 msgid "Copy Everything"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:150
+#: src/applet/qml/UpdatesView.qml:159
+msgctxt "@action:button %1 is a system and its version"
+msgid "Download %1"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:175
+msgctxt "@action:button"
+msgid "Restart and Upgrade…"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:181
+msgctxt "@action:button"
+msgid "Cancel Upgrade"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:187
 msgctxt "@action:button"
 msgid "Update and Restart…"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:156
+#: src/applet/qml/UpdatesView.qml:193
 msgctxt "@action:button"
 msgid "Update and Shut Down…"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:161
+#: src/applet/qml/UpdatesView.qml:198
 msgctxt "@action:button"
 msgid "Not This Time"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:167
+#: src/applet/qml/UpdatesView.qml:204
 msgctxt "@action:button"
 msgid "Restart…"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:173
+#: src/applet/qml/UpdatesView.qml:210
 msgctxt "@action:button"
 msgid "Download, Install on Restart"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:179
+#: src/applet/qml/UpdatesView.qml:216
 msgctxt "@action:button"
 msgid "Install Now"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:185
+#: src/applet/qml/UpdatesView.qml:222
 msgctxt "@action:button"
 msgid "Log Out…"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:190
+#: src/applet/qml/UpdatesView.qml:227
 msgctxt "@action:button"
 msgid "Dismiss"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:196
+#: src/applet/qml/UpdatesView.qml:233
 msgctxt "@action:button"
 msgid "Show Details"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:202
+#: src/applet/qml/UpdatesView.qml:239
 msgctxt "@action:button"
 msgid "Check Again"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:270
+#: src/applet/qml/UpdatesView.qml:287
+msgctxt "@info"
+msgid ""
+"This replaces the whole system with its new version. Your files and settings "
+"stay, but make a backup first."
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:290
+msgctxt "@info"
+msgid ""
+"It is downloaded while you keep working, which is often several gigabytes. "
+"An administrator's password is needed. Then you choose when to restart. The "
+"computer cannot be used while it installs, which can take an hour or more."
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:294
+msgctxt "@info"
+msgid ""
+"Software from additional sources can stop the upgrade if it is not ready for "
+"the new version. Look through your sources:"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:319
+msgctxt "@info %1 is a system and its version"
+msgid "%1 is available"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:328
+msgctxt "@info"
+msgid "Its website says how to upgrade."
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:330
+msgctxt "@info"
+msgid "Finish the ordinary updates first."
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:341
+msgctxt "@action:button"
+msgid "Website"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:348
+msgctxt "@action:button"
+msgid "Upgrade…"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:400
 msgctxt "@info"
 msgid "Will be removed"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:282
+#: src/applet/qml/UpdatesView.qml:412
 msgctxt "@action:button"
 msgid "Hide Description"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:282
+#: src/applet/qml/UpdatesView.qml:412
 msgctxt "@action:button"
 msgid "Show Description"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:319
+#: src/applet/qml/UpdatesView.qml:449
 msgctxt "@info:status %1 is the name of the program"
 msgid "%1 is not running"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:335
+#: src/applet/qml/UpdatesView.qml:465
 msgctxt "@action:button"
 msgid "Start"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:337
+#: src/applet/qml/UpdatesView.qml:467
 msgctxt "@action:button"
 msgid "Resume Updates"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:337
+#: src/applet/qml/UpdatesView.qml:467
 msgctxt "@action:button"
 msgid "Check for Updates"
 msgstr ""
 
-#: src/applet/qml/main.qml:58
+#: src/applet/qml/main.qml:62
 msgctxt "@action:inmenu %1 is the name of this widget"
 msgid "Configure %1…"
 msgstr ""
 
-#: src/applet/qml/main.qml:65
+#: src/applet/qml/main.qml:69
 msgctxt "@action:inmenu"
 msgid "Check for Updates"
 msgstr ""
 
-#: src/applet/qml/main.qml:71
+#: src/applet/qml/main.qml:75
 msgctxt "@action:inmenu"
 msgid "Pause Updates for a Week"
 msgstr ""
 
-#: src/applet/qml/main.qml:79
+#: src/applet/qml/main.qml:83
 msgctxt "@action:inmenu"
 msgid "Resume Updates"
 msgstr ""
 
-#: src/applet/qml/main.qml:85
+#: src/applet/qml/main.qml:89
 msgctxt "@action:inmenu"
 msgid "Show the Last Problem"
 msgstr ""

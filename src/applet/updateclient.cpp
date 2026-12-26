@@ -183,6 +183,41 @@ QString UpdateClient::failureReport() const
     return m_values.value(u"FailureReport"_s).toString();
 }
 
+QString UpdateClient::newVersion() const
+{
+    return m_values.value(u"NewVersion"_s).toString();
+}
+
+QString UpdateClient::newVersionName() const
+{
+    return m_values.value(u"NewVersionName"_s).toString();
+}
+
+QString UpdateClient::newVersionDetails() const
+{
+    return m_values.value(u"NewVersionDetails"_s).toString();
+}
+
+bool UpdateClient::canUpgradeSystem() const
+{
+    return m_values.value(u"CanUpgradeSystem"_s).toBool();
+}
+
+bool UpdateClient::readyToUpgradeSystem() const
+{
+    return m_values.value(u"ReadyToUpgradeSystem"_s).toBool();
+}
+
+bool UpdateClient::upgradeScheduled() const
+{
+    return m_values.value(u"UpgradeScheduled"_s).toBool();
+}
+
+QStringList UpdateClient::repositories() const
+{
+    return m_values.value(u"Repositories"_s).toStringList();
+}
+
 qlonglong UpdateClient::restartAt() const
 {
     return m_values.value(u"RestartAt"_s).toLongLong();
@@ -238,6 +273,21 @@ void UpdateClient::updateAndRestart()
 void UpdateClient::updateAndPowerOff()
 {
     call(u"UpdateAndPowerOff"_s);
+}
+
+void UpdateClient::downloadUpgrade()
+{
+    call(u"DownloadUpgrade"_s);
+}
+
+void UpdateClient::upgradeAndRestart()
+{
+    call(u"UpgradeAndRestart"_s);
+}
+
+void UpdateClient::cancelUpgrade()
+{
+    call(u"CancelUpgrade"_s);
 }
 
 void UpdateClient::restart()
