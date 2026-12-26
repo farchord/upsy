@@ -95,6 +95,10 @@ failed if `rpm-plugin-syslog` is installed, which the package recommends. The lo
 
 PackageKit lets whoever sits at the computer install updates without a password, but not remote users.
 
+[COPR](https://docs.copr.fedorainfracloud.org/user_documentation.html) can build the packages from this repository: source type
+**SCM**, spec file `deploy/rpm/upsy.spec`, build method **make srpm**. `.copr/Makefile` puts the time and id of the
+commit into the release number, so every build counts as newer.
+
 ## New versions of the system
 
 When a new version of the distribution is out, a line at the bottom of the popup says so, after one notification. Upsy never upgrades to
