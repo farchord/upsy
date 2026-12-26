@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Upsy\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 15:53+0000\n"
+"POT-Creation-Date: 2026-12-26 22:06+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -143,77 +143,81 @@ msgid ""
 "with it:"
 msgstr ""
 
-#: src/core/packagekitbackend.cpp:76
+#: src/core/packagekitbackend.cpp:90
 msgid ""
 "PackageKit gave no reason. Often a script inside one of the packages has "
 "failed."
 msgstr ""
 
-#: src/core/packagekitbackend.cpp:147
+#: src/core/packagekitbackend.cpp:169
+msgid "Another program was using PackageKit. Please try again later."
+msgstr ""
+
+#: src/core/packagekitbackend.cpp:171
 msgid "PackageKit stopped without saying why."
 msgstr ""
 
-#: src/core/packagekitbackend.cpp:239
+#: src/core/packagekitbackend.cpp:263
 msgid ""
 "An upgrade of the whole system is waiting for a restart. Finish or cancel it "
 "first."
 msgstr ""
 
-#: src/core/packagekitbackend.cpp:386
+#: src/core/packagekitbackend.cpp:422
 msgid ""
 "Another program has looked at a new version of the system, and PackageKit is "
 "still confused by that. It will be fine after a restart."
 msgstr ""
 
-#: src/core/packagekitbackend.cpp:403
+#: src/core/packagekitbackend.cpp:442
 msgid "The updates have changed. Please check again."
 msgstr ""
 
-#: src/core/packagekitbackend.cpp:498
+#: src/core/packagekitbackend.cpp:547
 #, kde-format
 msgid "The repositories have no packages for version %1."
 msgstr ""
 
-#: src/core/updatecontroller.cpp:129
+#: src/core/updatecontroller.cpp:132
 msgid "This system is updated as a whole image, which is not supported yet."
 msgstr ""
 
-#: src/core/updatecontroller.cpp:131
+#: src/core/updatecontroller.cpp:134
 #, kde-format
 msgid "PackageKit uses \"%1\" on this system, which is not supported yet."
 msgstr ""
 
-#: src/core/updatecontroller.cpp:133
+#: src/core/updatecontroller.cpp:136
 msgid "PackageKit cannot install updates on this system."
 msgstr ""
 
-#: src/core/updatecontroller.cpp:603
+#: src/core/updatecontroller.cpp:612
 #, kde-format
 msgid "The system was upgraded to version %1, but not without problems."
 msgstr ""
 
-#: src/core/updatecontroller.cpp:604
+#: src/core/updatecontroller.cpp:613
 #, kde-format
 msgid "The system was not upgraded to version %1 during the last restart."
 msgstr ""
 
-#: src/core/updatecontroller.cpp:678
+#: src/core/updatecontroller.cpp:687
 msgid "The updates were not installed completely during the last restart."
 msgstr ""
 
-#: src/core/updatecontroller.cpp:721
+#: src/core/updatecontroller.cpp:730
 msgid "The updates were not installed during the last restart."
 msgstr ""
 
-#: src/core/updatecontroller.cpp:807
+#: src/core/updatecontroller.cpp:825
 msgid "The updates could not be downloaded."
 msgstr ""
 
-#: src/core/updatecontroller.cpp:811
+#: src/core/updatecontroller.cpp:829
 msgid "The new version of the system could not be downloaded."
 msgstr ""
 
-#: src/core/updatecontroller.cpp:818
+#: src/core/updatecontroller.cpp:836
 msgid "The upgrade could not be cancelled completely."
 msgstr ""
 
@@ -244,22 +248,28 @@ msgstr ""
 #: src/daemon/demo.cpp:136
 #, kde-format
 msgctxt "@action:inmenu"
+msgid "Demo: Fail to check"
+msgstr ""
+
+#: src/daemon/demo.cpp:143
+#, kde-format
+msgctxt "@action:inmenu"
 msgid "Demo: Passive"
 msgstr ""
 
-#: src/daemon/demo.cpp:137
+#: src/daemon/demo.cpp:144
 #, kde-format
 msgctxt "@action:inmenu"
 msgid "Demo: Automatic"
 msgstr ""
 
-#: src/daemon/demo.cpp:138
+#: src/daemon/demo.cpp:145
 #, kde-format
 msgctxt "@action:inmenu"
 msgid "Demo: Forceful, 10 seconds after locking the screen"
 msgstr ""
 
-#: src/daemon/demo.cpp:140
+#: src/daemon/demo.cpp:147
 #, kde-format
 msgctxt "@action:inmenu"
 msgid "Demo: Forceful, after 10 seconds"
@@ -418,13 +428,19 @@ msgctxt "@info:status"
 msgid "Updates are paused"
 msgstr ""
 
-#: src/daemon/statepresenter.cpp:52
+#: src/daemon/statepresenter.cpp:53
+#, kde-format
+msgctxt "@info:status"
+msgid "Could not check for updates"
+msgstr ""
+
+#: src/daemon/statepresenter.cpp:55
 #, kde-format
 msgctxt "@info:status"
 msgid "Something went wrong"
 msgstr ""
 
-#: src/daemon/statepresenter.cpp:68
+#: src/daemon/statepresenter.cpp:71
 #, kde-format
 msgctxt "@info part of a sentence"
 msgid "%1 update"
@@ -432,19 +448,19 @@ msgid_plural "%1 updates"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/daemon/statepresenter.cpp:70
+#: src/daemon/statepresenter.cpp:73
 #, kde-format
 msgctxt "@info %1 is, for example, '12 updates'"
 msgid "%1."
 msgstr ""
 
-#: src/daemon/statepresenter.cpp:73
+#: src/daemon/statepresenter.cpp:76
 #, kde-format
 msgctxt "@info"
 msgid "1 update, a security fix."
 msgstr ""
 
-#: src/daemon/statepresenter.cpp:75
+#: src/daemon/statepresenter.cpp:78
 #, kde-format
 msgctxt "@info %2 is, for example, '12 updates'"
 msgid "%2, 1 of them a security fix."
@@ -452,13 +468,13 @@ msgid_plural "%2, %1 of them security fixes."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/daemon/statepresenter.cpp:86
+#: src/daemon/statepresenter.cpp:89
 #, kde-format
 msgctxt "@info"
 msgid "It is a security fix."
 msgstr ""
 
-#: src/daemon/statepresenter.cpp:88
+#: src/daemon/statepresenter.cpp:91
 #, kde-format
 msgctxt "@info about updates"
 msgid "1 of them is a security fix."
@@ -466,7 +482,7 @@ msgid_plural "%1 of them are security fixes."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/daemon/statepresenter.cpp:101
+#: src/daemon/statepresenter.cpp:104
 #, kde-format
 msgctxt "@info"
 msgid ""
@@ -478,19 +494,31 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/daemon/statepresenter.cpp:106
+#: src/daemon/statepresenter.cpp:109
 #, kde-format
 msgctxt "@info %1 is a date and time"
 msgid "The computer also restarts by itself after %1."
 msgstr ""
 
-#: src/daemon/statepresenter.cpp:114
+#: src/daemon/statepresenter.cpp:120
+#, kde-format
+msgctxt "@info"
+msgid "The list of updates is from an earlier check."
+msgstr ""
+
+#: src/daemon/statepresenter.cpp:122
+#, kde-format
+msgctxt "@info %1 is a date and time"
+msgid "The list of updates is from the last check that worked, %1."
+msgstr ""
+
+#: src/daemon/statepresenter.cpp:130
 #, kde-format
 msgctxt "@info"
 msgid "Last checked: %1"
 msgstr ""
 
-#: src/daemon/statepresenter.cpp:118
+#: src/daemon/statepresenter.cpp:134
 #, kde-format
 msgctxt "@info"
 msgid ""
@@ -498,39 +526,39 @@ msgid ""
 "in another way."
 msgstr ""
 
-#: src/daemon/statepresenter.cpp:120
+#: src/daemon/statepresenter.cpp:136
 #, kde-format
 msgctxt "@info"
 msgid "Nothing has been downloaded yet."
 msgstr ""
 
-#: src/daemon/statepresenter.cpp:122
+#: src/daemon/statepresenter.cpp:138
 #, kde-format
 msgctxt "@info"
 msgid "You can keep working."
 msgstr ""
 
-#: src/daemon/statepresenter.cpp:125
+#: src/daemon/statepresenter.cpp:141
 #, kde-format
 msgctxt "@info"
 msgid ""
 "The next time the computer restarts or is turned on, they will be installed."
 msgstr ""
 
-#: src/daemon/statepresenter.cpp:128
+#: src/daemon/statepresenter.cpp:144
 #, kde-format
 msgctxt "@info"
 msgid "Everything is downloaded, but the next restart will not install it."
 msgstr ""
 
-#: src/daemon/statepresenter.cpp:130
+#: src/daemon/statepresenter.cpp:146
 #, kde-format
 msgctxt "@info"
 msgid ""
 "Everything is downloaded. Nothing is installed until you restart from here."
 msgstr ""
 
-#: src/daemon/statepresenter.cpp:133
+#: src/daemon/statepresenter.cpp:149
 #, kde-format
 msgctxt "@info"
 msgid ""
@@ -538,7 +566,7 @@ msgid ""
 "That can take an hour or more."
 msgstr ""
 
-#: src/daemon/statepresenter.cpp:135
+#: src/daemon/statepresenter.cpp:151
 #, kde-format
 msgctxt "@info"
 msgid ""
@@ -546,7 +574,7 @@ msgid ""
 "updates until you install or cancel it."
 msgstr ""
 
-#: src/daemon/statepresenter.cpp:137
+#: src/daemon/statepresenter.cpp:153
 #, kde-format
 msgctxt "@info"
 msgid ""
@@ -554,7 +582,7 @@ msgid ""
 "settings."
 msgstr ""
 
-#: src/daemon/statepresenter.cpp:139
+#: src/daemon/statepresenter.cpp:155
 #, kde-format
 msgctxt "@info"
 msgid "Until %1"

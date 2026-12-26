@@ -32,7 +32,7 @@ public:
 
     void queryOfflineStatus() override;
     void forgetLastInstall() override;
-    void check(bool refresh, bool mayCancel = false) override;
+    void check(bool refresh, bool mayCancel = false, bool byUser = false) override;
     void stage(bool interactive) override;
     void schedule(AfterInstall after, bool interactive) override;
     void unschedule(bool interactive) override;
@@ -54,10 +54,14 @@ private:
         bool upgradeTriggered = false;
     };
 
+    /// Starts a transaction and connects to what it finds. Called again for
+    /// another try, so it must forget what the last one has found.
+    using Create = std::function<Transaction *()>;
+
     /// Calls `done` if the transaction succeeds, and fails the operation otherwise.
-    void run(Transaction *transaction, bool interactive, std::function<void()> done);
+    void run(const Create &create, bool interactive, std::function<void()> done);
     /// Calls `done` with what went wrong, or with nothing if the transaction succeeds.
-    void tryRun(Transaction *transaction, bool interactive, std::function<void(const QString &error)> done);
+    void tryRun(const Create &create, bool interactive, std::function<void(const QString &error)> done, int attempt = 0);
     void callOffline(const QString &method, const QVariantList &arguments, bool interactive, std::function<void(const QDBusMessage &)> done);
     void readOffline(std::function<void(const Offline &)> done);
     void readPrepared(std::function<void(const QStringList &)> done);
@@ -76,6 +80,7 @@ private:
     QStringList m_wanted; // package IDs that the last check found, without what they pull in
     QSet<QString> m_security; // those of the updates that are security fixes
     SystemAbilities m_abilities;
+    bool m_userWaits = false; // for what is running now
     QString m_errorCode; // of the last failure, if PackageKit gave one
     QTimer m_lookAgain;
     QElapsedTimer m_lastOwnWork;

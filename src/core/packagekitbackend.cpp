@@ -16,9 +16,11 @@
 #include <QMetaEnum>
 #include <QSet>
 #include <QSysInfo>
+#include <QTimer>
 
 #include <algorithm>
 #include <chrono>
+#include <iterator>
 #include <limits>
 #include <memory>
 
@@ -35,6 +37,13 @@ const QString OfflineInterface = u"org.freedesktop.PackageKit.Offline"_s;
 // few seconds late, and looking at those once is enough.
 constexpr auto Burst = 3s;
 constexpr auto OwnEcho = 10s;
+
+// PackageKit cancels work in the background as soon as any program asks for
+// something in the foreground. Discover's notifier, which runs in every Plasma
+// session, does that right after each refresh, also after ours. So wait a little
+// and try again, as PackageKit's own client library does. The last try is in the
+// foreground, where nothing cancels it, and so is all that the user waits for.
+constexpr std::chrono::milliseconds Pauses[]{1s, 3s, 10s, 20s};
 
 QSet<QString> asSet(const QStringList &list)
 {
@@ -62,6 +71,11 @@ QString actionName(PackageKit::Transaction::Info info)
 QString errorName(PackageKit::Transaction::Error error)
 {
     return QString::fromLatin1(QMetaEnum::fromType<PackageKit::Transaction::Error>().valueToKey(error));
+}
+
+PackageKit::Transaction *refreshAll()
+{
+    return PackageKit::Daemon::refreshCache(true);
 }
 
 /// The dnf5 backend ends its messages with "; ", even if nothing came before that.
@@ -107,9 +121,9 @@ void PackageKitBackend::fail(const QString &message)
     Q_EMIT failed(message);
 }
 
-void PackageKitBackend::run(Transaction *transaction, bool interactive, std::function<void()> done)
+void PackageKitBackend::run(const Create &create, bool interactive, std::function<void()> done)
 {
-    tryRun(transaction, interactive, [this, done = std::move(done)](const QString &error) {
+    tryRun(create, interactive, [this, done = std::move(done)](const QString &error) {
         if (error.isEmpty()) {
             done();
         } else {
@@ -118,11 +132,14 @@ void PackageKitBackend::run(Transaction *transaction, bool interactive, std::fun
     });
 }
 
-void PackageKitBackend::tryRun(Transaction *transaction, bool interactive, std::function<void(const QString &error)> done)
+void PackageKitBackend::tryRun(const Create &create, bool interactive, std::function<void(const QString &error)> done, int attempt)
 {
+    const auto transaction = create();
+    const bool lastTry = attempt == int(std::size(Pauses));
+    const bool foreground = interactive || m_userWaits || lastTry;
     m_lastOwnWork.start();
     transaction->setHints(QStringList{u"interactive=%1"_s.arg(interactive ? "true"_L1 : "false"_L1), //
-                                      u"background=%1"_s.arg(interactive ? "false"_L1 : "true"_L1)});
+                                      u"background=%1"_s.arg(foreground ? "false"_L1 : "true"_L1)});
     // The end is reported twice if PackageKit crashes.
     struct Progress {
         QString error;
@@ -135,7 +152,7 @@ void PackageKitBackend::tryRun(Transaction *transaction, bool interactive, std::
             m_errorCode = errorName(error);
         }
     });
-    connect(transaction, &Transaction::finished, this, [this, state, done = std::move(done)](Transaction::Exit exit, uint) {
+    connect(transaction, &Transaction::finished, this, [this, state, create, interactive, attempt, lastTry, done = std::move(done)](Transaction::Exit exit, uint) {
         if (state->ended) {
             return;
         }
@@ -143,6 +160,13 @@ void PackageKitBackend::tryRun(Transaction *transaction, bool interactive, std::
         m_lastOwnWork.start();
         if (exit == Transaction::ExitSuccess) {
             done({});
+        } else if (exit == Transaction::ExitCancelledPriority && !lastTry) {
+            qInfo("Another program needs PackageKit. Trying again soon.");
+            QTimer::singleShot(Pauses[attempt], this, [this, create, interactive, attempt, done] {
+                tryRun(create, interactive, done, attempt + 1);
+            });
+        } else if (exit == Transaction::ExitCancelledPriority) {
+            done(tr("Another program was using PackageKit. Please try again later."));
         } else {
             done(state->error.isEmpty() ? tr("PackageKit stopped without saying why.") : state->error);
         }
@@ -268,21 +292,25 @@ void PackageKitBackend::readUpgradeTraces(std::function<void(bool)> done)
 
 void PackageKitBackend::findUpdates(std::function<void(const QStringList &)> done)
 {
-    const auto transaction = PackageKit::Daemon::getUpdates();
     struct Found {
         QStringList all;
         QSet<QString> security;
     };
     const auto found = std::make_shared<Found>();
-    connect(transaction, &Transaction::package, this, [found](Transaction::Info info, const QString &id) {
-        if (info != Transaction::InfoBlocked) {
-            found->all.append(id);
-        }
-        if (info == Transaction::InfoSecurity) {
-            found->security.insert(id);
-        }
-    });
-    run(transaction, false, [this, found, done = std::move(done)] {
+    auto create = [this, found] {
+        *found = {};
+        const auto transaction = PackageKit::Daemon::getUpdates();
+        connect(transaction, &Transaction::package, this, [found](Transaction::Info info, const QString &id) {
+            if (info != Transaction::InfoBlocked) {
+                found->all.append(id);
+            }
+            if (info == Transaction::InfoSecurity) {
+                found->security.insert(id);
+            }
+        });
+        return transaction;
+    };
+    run(create, false, [this, found, done = std::move(done)] {
         m_security = found->security;
         done(found->all);
     });
@@ -296,23 +324,27 @@ void PackageKitBackend::describe(std::function<void(const QList<PendingUpdate> &
         QStringList ids; // in the same order
     };
     const auto found = std::make_shared<Found>();
-    const auto simulation = PackageKit::Daemon::updatePackages(m_wanted, Transaction::TransactionFlagOnlyTrusted | Transaction::TransactionFlagSimulate);
-    connect(simulation, &Transaction::package, this, [this, found](Transaction::Info info, const QString &id) {
-        const QString action = actionName(info);
-        if (action.isEmpty() || found->ids.contains(id)) {
-            return;
-        }
-        found->ids.append(id);
-        found->updates.append({
-            .name = Transaction::packageName(id),
-            .version = Transaction::packageVersion(id),
-            .arch = Transaction::packageArch(id),
-            .repository = Transaction::packageData(id),
-            .action = action,
-            .security = m_security.contains(id),
+    auto create = [this, found] {
+        *found = {};
+        const auto simulation = PackageKit::Daemon::updatePackages(m_wanted, Transaction::TransactionFlagOnlyTrusted | Transaction::TransactionFlagSimulate);
+        connect(simulation, &Transaction::package, this, [this, found](Transaction::Info info, const QString &id) {
+            const QString action = actionName(info);
+            if (action.isEmpty() || found->ids.contains(id)) {
+                return;
+            }
+            found->ids.append(id);
+            found->updates.append({
+                .name = Transaction::packageName(id),
+                .version = Transaction::packageVersion(id),
+                .arch = Transaction::packageArch(id),
+                .repository = Transaction::packageData(id),
+                .action = action,
+                .security = m_security.contains(id),
+            });
         });
-    });
-    run(simulation, false, [this, found, done = std::move(done)] {
+        return simulation;
+    };
+    run(create, false, [this, found, done = std::move(done)] {
         addDescriptions(found->ids, found->updates, [done](QList<PendingUpdate> updates) {
             std::ranges::sort(updates, {}, &PendingUpdate::name);
             done(updates);
@@ -327,16 +359,19 @@ void PackageKitBackend::addDescriptions(const QStringList &ids, const QList<Pend
         done(updates);
         return;
     }
-    const auto transaction = PackageKit::Daemon::getDetails(ids);
     const auto described = std::make_shared<QList<PendingUpdate>>(updates);
-    connect(transaction, &Transaction::details, this, [ids, described](const PackageKit::Details &details) {
-        const qsizetype index = ids.indexOf(details.packageId());
-        if (index >= 0) {
-            const QString text = DescriptionText::reflow(details.description());
-            (*described)[index].description = text.isEmpty() ? details.summary() : text;
-        }
-    });
-    tryRun(transaction, false, [described, done = std::move(done)](const QString &error) {
+    auto create = [this, ids, described] {
+        const auto transaction = PackageKit::Daemon::getDetails(ids);
+        connect(transaction, &Transaction::details, this, [ids, described](const PackageKit::Details &details) {
+            const qsizetype index = ids.indexOf(details.packageId());
+            if (index >= 0) {
+                const QString text = DescriptionText::reflow(details.description());
+                (*described)[index].description = text.isEmpty() ? details.summary() : text;
+            }
+        });
+        return transaction;
+    };
+    tryRun(create, false, [described, done = std::move(done)](const QString &error) {
         if (!error.isEmpty()) {
             // Not worth giving up the updates for.
             qWarning("Could not get the descriptions: %s", qUtf8Printable(error));
@@ -345,8 +380,9 @@ void PackageKitBackend::addDescriptions(const QStringList &ids, const QList<Pend
     });
 }
 
-void PackageKitBackend::check(bool refresh, bool mayCancel)
+void PackageKitBackend::check(bool refresh, bool mayCancel, bool byUser)
 {
+    m_userWaits = byUser;
     readOffline([this, refresh, mayCancel](const Offline &offline) {
         if (!offline.upgradeTo.isEmpty()) {
             failWaitingUpgrade(); // prepared by another program just now
@@ -385,7 +421,10 @@ void PackageKitBackend::check(bool refresh, bool mayCancel)
                 if (confused && !mayRefresh) {
                     fail(tr("Another program has looked at a new version of the system, and PackageKit is still confused by that. It will be fine after a restart."));
                 } else if (mayRefresh && (refresh || confused)) {
-                    run(PackageKit::Daemon::refreshCache(true), false, look);
+                    run(refreshAll, false, [this, look] {
+                        Q_EMIT refreshed();
+                        look();
+                    });
                 } else {
                     look();
                 }
@@ -409,17 +448,21 @@ void PackageKitBackend::confirmWanted(std::function<void()> done)
 
 void PackageKitBackend::download(bool interactive, std::function<void()> done)
 {
-    const auto transaction = PackageKit::Daemon::updatePackages(m_wanted, Transaction::TransactionFlagOnlyTrusted | Transaction::TransactionFlagOnlyDownload);
-    connect(transaction, &Transaction::percentageChanged, this, [this, transaction] {
-        if (transaction->status() == Transaction::StatusDownload && transaction->percentage() <= 100) {
-            Q_EMIT progress(int(transaction->percentage()));
-        }
-    });
-    run(transaction, interactive, std::move(done));
+    auto create = [this] {
+        const auto transaction = PackageKit::Daemon::updatePackages(m_wanted, Transaction::TransactionFlagOnlyTrusted | Transaction::TransactionFlagOnlyDownload);
+        connect(transaction, &Transaction::percentageChanged, this, [this, transaction] {
+            if (transaction->status() == Transaction::StatusDownload && transaction->percentage() <= 100) {
+                Q_EMIT progress(int(transaction->percentage()));
+            }
+        });
+        return transaction;
+    };
+    run(create, interactive, std::move(done));
 }
 
 void PackageKitBackend::stage(bool interactive)
 {
+    m_userWaits = interactive;
     confirmWanted([this, interactive] {
         download(interactive, [this] {
             Q_EMIT staged();
@@ -462,13 +505,15 @@ void PackageKitBackend::prepareUpgrade(const QString &version)
         downloadUpgrade(version);
         return;
     }
-    const auto simulation = PackageKit::Daemon::upgradeSystem(version, Transaction::UpgradeKindDefault, Transaction::TransactionFlagOnlyTrusted | Transaction::TransactionFlagSimulate);
-    tryRun(simulation, true, [this, version](const QString &error) {
+    auto simulate = [version] {
+        return PackageKit::Daemon::upgradeSystem(version, Transaction::UpgradeKindDefault, Transaction::TransactionFlagOnlyTrusted | Transaction::TransactionFlagSimulate);
+    };
+    tryRun(simulate, true, [this, version](const QString &error) {
         if (error.isEmpty()) {
             downloadUpgrade(version);
             return;
         }
-        tryRun(PackageKit::Daemon::refreshCache(true), false, [this, error, code = m_errorCode](const QString &) {
+        tryRun(refreshAll, false, [this, error, code = m_errorCode](const QString &) {
             m_errorCode = code;
             fail(error);
         });
@@ -477,21 +522,25 @@ void PackageKitBackend::prepareUpgrade(const QString &version)
 
 void PackageKitBackend::downloadUpgrade(const QString &version)
 {
-    const auto transaction = PackageKit::Daemon::upgradeSystem(version, Transaction::UpgradeKindDefault, Transaction::TransactionFlagOnlyTrusted | Transaction::TransactionFlagOnlyDownload);
     const auto changes = std::make_shared<QHash<QString, PendingUpdate>>();
-    connect(transaction, &Transaction::package, this, [changes](Transaction::Info info, const QString &id) {
-        const QString action = actionName(info);
-        // It also announces each download.
-        if (!action.isEmpty() && action != "Other"_L1) {
-            changes->insert(id, {.name = Transaction::packageName(id), .version = Transaction::packageVersion(id), .arch = Transaction::packageArch(id), .repository = Transaction::packageData(id), .action = action});
-        }
-    });
-    connect(transaction, &Transaction::percentageChanged, this, [this, transaction] {
-        if (transaction->status() == Transaction::StatusDownload && transaction->percentage() <= 100) {
-            Q_EMIT progress(int(transaction->percentage()));
-        }
-    });
-    tryRun(transaction, true, [this, changes, version](const QString &result) {
+    auto create = [this, changes, version] {
+        changes->clear();
+        const auto transaction = PackageKit::Daemon::upgradeSystem(version, Transaction::UpgradeKindDefault, Transaction::TransactionFlagOnlyTrusted | Transaction::TransactionFlagOnlyDownload);
+        connect(transaction, &Transaction::package, this, [changes](Transaction::Info info, const QString &id) {
+            const QString action = actionName(info);
+            // It also announces each download.
+            if (!action.isEmpty() && action != "Other"_L1) {
+                changes->insert(id, {.name = Transaction::packageName(id), .version = Transaction::packageVersion(id), .arch = Transaction::packageArch(id), .repository = Transaction::packageData(id), .action = action});
+            }
+        });
+        connect(transaction, &Transaction::percentageChanged, this, [this, transaction] {
+            if (transaction->status() == Transaction::StatusDownload && transaction->percentage() <= 100) {
+                Q_EMIT progress(int(transaction->percentage()));
+            }
+        });
+        return transaction;
+    };
+    tryRun(create, true, [this, changes, version](const QString &result) {
         QString error = result;
         if (error.isEmpty() && changes->isEmpty()) {
             // Seen when the repositories do not have that version (yet). DNF skips them.
@@ -504,7 +553,7 @@ void PackageKitBackend::downloadUpgrade(const QString &version)
             return;
         }
         // See readUpgradeTraces().
-        tryRun(PackageKit::Daemon::refreshCache(true), false, [this, error, code = m_errorCode](const QString &) {
+        tryRun(refreshAll, false, [this, error, code = m_errorCode](const QString &) {
             m_errorCode = code;
             fail(error);
         });
@@ -527,7 +576,7 @@ void PackageKitBackend::cancelUpgrade(bool interactive)
     // Refreshing throws the prepared upgrade away, and its schedule as well.
     // But without a network it may fail, so the schedule goes first.
     auto forget = [this] {
-        run(PackageKit::Daemon::refreshCache(true), false, [this] {
+        run(refreshAll, false, [this] {
             Q_EMIT upgradeCancelled();
         });
     };
@@ -548,14 +597,18 @@ void PackageKitBackend::cancelUpgrade(bool interactive)
 
 void PackageKitBackend::findRepositories()
 {
-    const auto transaction = PackageKit::Daemon::getRepoList();
     const auto names = std::make_shared<QStringList>();
-    connect(transaction, &Transaction::repoDetail, this, [names](const QString &id, const QString &description, bool enabled) {
-        if (enabled) {
-            names->append(description.isEmpty() ? id : description);
-        }
-    });
-    tryRun(transaction, false, [this, names](const QString &error) {
+    auto create = [this, names] {
+        names->clear();
+        const auto transaction = PackageKit::Daemon::getRepoList();
+        connect(transaction, &Transaction::repoDetail, this, [names](const QString &id, const QString &description, bool enabled) {
+            if (enabled) {
+                names->append(description.isEmpty() ? id : description);
+            }
+        });
+        return transaction;
+    };
+    tryRun(create, false, [this, names](const QString &error) {
         if (error.isEmpty()) {
             names->sort(Qt::CaseInsensitive);
             Q_EMIT repositories(*names);
@@ -571,11 +624,15 @@ void PackageKitBackend::readInstalled(const QStringList &names, std::function<vo
         return;
     }
     const auto versions = std::make_shared<QHash<QString, QStringList>>();
-    const auto transaction = PackageKit::Daemon::resolve(names, Transaction::FilterInstalled);
-    connect(transaction, &Transaction::package, this, [versions](Transaction::Info, const QString &id) {
-        (*versions)[Transaction::packageName(id) + u'.' + Transaction::packageArch(id)].append(Transaction::packageVersion(id));
-    });
-    tryRun(transaction, false, [versions, done = std::move(done)](const QString &error) {
+    auto create = [this, names, versions] {
+        versions->clear();
+        const auto transaction = PackageKit::Daemon::resolve(names, Transaction::FilterInstalled);
+        connect(transaction, &Transaction::package, this, [versions](Transaction::Info, const QString &id) {
+            (*versions)[Transaction::packageName(id) + u'.' + Transaction::packageArch(id)].append(Transaction::packageVersion(id));
+        });
+        return transaction;
+    };
+    tryRun(create, false, [versions, done = std::move(done)](const QString &error) {
         // Finding nothing at all may count as an error.
         done(error.isEmpty(), *versions);
     });

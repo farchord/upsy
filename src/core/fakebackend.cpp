@@ -56,8 +56,12 @@ void FakeBackend::forgetLastInstall()
     offline.lastInstall = OfflineStatus::Unknown;
 }
 
-void FakeBackend::check(bool refresh, bool mayCancel)
+void FakeBackend::check(bool refresh, bool mayCancel, bool byUser)
 {
+    checkedByUser = byUser;
+    if (refresh && (failNext.isEmpty() || failAfterRefresh)) {
+        Q_EMIT refreshed();
+    }
     later(refresh ? u"check"_s : u"check cached"_s, 1, [this, refresh, mayCancel] {
         if (refresh && mayCancel) {
             offline.scheduled = false;

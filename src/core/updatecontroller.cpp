@@ -35,6 +35,9 @@ UpdateController::UpdateController(UpdateBackend *backend, UpdateMemory *memory,
     connect(backend, &UpdateBackend::offlineStatus, this, &UpdateController::onOfflineStatus);
     connect(backend, &UpdateBackend::checked, this, &UpdateController::onChecked);
     connect(backend, &UpdateBackend::failed, this, &UpdateController::onFailed);
+    connect(backend, &UpdateBackend::refreshed, this, [this] {
+        m_repositoriesRead = true;
+    });
     connect(backend, &UpdateBackend::changedElsewhere, this, &UpdateController::onChangedElsewhere);
     connect(backend, &UpdateBackend::investigated, this, &UpdateController::onInvestigated);
     connect(backend, &UpdateBackend::progress, this, &UpdateController::setProgress);
@@ -219,6 +222,11 @@ QString UpdateController::errorText() const
 QString UpdateController::failureReport() const
 {
     return m_report.isEmpty() ? m_memory->failureReport() : m_report;
+}
+
+bool UpdateController::checkFailed() const
+{
+    return m_state == Error && m_failure.task == FailureContext::Check;
 }
 
 QDateTime UpdateController::lastChecked() const
@@ -555,9 +563,10 @@ void UpdateController::startCheck(bool byUser, bool refresh)
     // Newer updates may take the place of what we have scheduled, but not of
     // what another program has.
     m_followsChange = false;
+    m_repositoriesRead = false;
     m_replacing = refresh && m_offline.scheduled && m_memory->mayReschedule() && scheduledByUs();
     begin(Operation::Check);
-    m_backend->check(refresh, m_replacing);
+    m_backend->check(refresh, m_replacing, byUser);
 }
 
 void UpdateController::startSchedule(bool automatic)
@@ -748,7 +757,14 @@ void UpdateController::onChecked(const QList<PendingUpdate> &updates, bool stage
         m_backend->prepareUpgrade(upgrade);
         return;
     }
-    if (std::exchange(m_followsChange, false) && m_state == Error) {
+    const bool followsChange = std::exchange(m_followsChange, false);
+    if (followsChange && checkFailed() && std::exchange(m_onlyLookFailed, false)) {
+        // The repositories were read before that check failed, so this has completed it.
+        m_memory->setLastChecked(QDateTime::currentDateTime());
+        m_memory->setCheckedInBoot(bootId());
+        restingState();
+    }
+    if (followsChange && m_state == Error) {
         // Often the echo of what has just failed. The user should get to read about it.
         settle(true);
     } else if (shouldDownload()) {
@@ -761,6 +777,7 @@ void UpdateController::onChecked(const QList<PendingUpdate> &updates, bool stage
 void UpdateController::onFailed(const QString &message)
 {
     const Operation failed = m_operation;
+    m_onlyLookFailed = failed == Operation::Check && m_repositoriesRead;
     m_operation = Operation::None;
     m_upgradeWanted.clear();
     if (failed == Operation::ClearFailedUpgrade) {
@@ -787,7 +804,8 @@ void UpdateController::onFailed(const QString &message)
             qWarning("Background check failed: %s", qUtf8Printable(message));
         } else {
             m_error = message;
-            m_report = FailureReport::text(message, {.task = FailureContext::Check, .since = m_begun}, {});
+            m_failure = {.task = FailureContext::Check, .since = m_begun};
+            m_report = FailureReport::text(message, m_failure, {});
             setState(Error);
         }
         begin(Operation::Recheck);

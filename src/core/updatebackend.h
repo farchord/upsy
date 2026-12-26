@@ -75,8 +75,8 @@ public:
     virtual void forgetLastInstall() = 0;
     /// Finds updates. `refresh` ignores cached metadata, unless an install is
     /// scheduled: refreshing would cancel it, which only `mayCancel` allows.
-    /// Answers with checked().
-    virtual void check(bool refresh, bool mayCancel = false) = 0;
+    /// `byUser` means that somebody is waiting for it. Answers with checked().
+    virtual void check(bool refresh, bool mayCancel = false, bool byUser = false) = 0;
     /// Downloads and prepares an offline install without scheduling it. Answers with staged().
     virtual void stage(bool interactive) = 0;
     /// Schedules what stage() prepared. Answers with scheduled().
@@ -97,6 +97,8 @@ public:
     virtual void investigate(const FailureContext &context) = 0;
 
 Q_SIGNALS:
+    /// Part of check(): what the repositories offer is known now. The check itself can still fail.
+    void refreshed();
     void offlineStatus(const OfflineStatus &status);
     /// `staged` says whether exactly these updates are ready for an offline install.
     void checked(const QList<PendingUpdate> &updates, bool staged);

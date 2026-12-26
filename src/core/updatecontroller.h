@@ -71,6 +71,8 @@ public:
     QString errorText() const;
     /// All about the error, or else about the last install that failed; may be empty.
     QString failureReport() const;
+    /// The error is about looking for updates, so the updates are those of an earlier check.
+    bool checkFailed() const;
     QDateTime lastChecked() const;
     QDateTime pausedUntil() const;
 
@@ -174,6 +176,8 @@ private:
     OfflineStatus m_offline;
     QString m_error;
     QString m_report; // about m_error, unless the memory has it
+    bool m_repositoriesRead = false; // in the current check
+    bool m_onlyLookFailed = false; // the last check failed, but not before that
     FailureContext m_failure;
     QString m_systemVersion;
     QString m_upgradeWanted; // the version to download if the running check finds no updates

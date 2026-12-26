@@ -23,6 +23,7 @@ private:
     QString securityNote() const;
     QString upgradeName() const;
     QString automaticNote() const;
+    QString earlierNote() const;
 
     const UpdateController *const m_controller;
     const RestartPolicy *const m_policy;

@@ -17,13 +17,15 @@ public:
     QList<PendingUpdate> upgrade; // what a new version of the system changes
     QStringList enabledRepositories;
     QString failNext; // when set, the next operation fails with this message
+    bool failAfterRefresh = false; // rather than before it
+    bool checkedByUser = false; // the last check
     FailureFacts facts; // what investigate() finds
     FailureContext investigatedContext;
     QStringList calls; // every operation, in order
 
     void queryOfflineStatus() override;
     void forgetLastInstall() override;
-    void check(bool refresh, bool mayCancel = false) override;
+    void check(bool refresh, bool mayCancel = false, bool byUser = false) override;
     void stage(bool interactive) override;
     void schedule(AfterInstall after, bool interactive) override;
     void unschedule(bool interactive) override;

@@ -49,6 +49,9 @@ QString StatePresenter::title() const
     case UpdateController::Error:
         break;
     }
+    if (m_controller->checkFailed()) {
+        return i18nc("@info:status", "Could not check for updates");
+    }
     return i18nc("@info:status", "Something went wrong");
 }
 
@@ -106,6 +109,19 @@ QString StatePresenter::automaticNote() const
     return u' ' + i18nc("@info %1 is a date and time", "The computer also restarts by itself after %1.", when);
 }
 
+/// Why there is a list of updates although the check has failed.
+QString StatePresenter::earlierNote() const
+{
+    if (!m_controller->checkFailed() || m_controller->updateCount() == 0) {
+        return {};
+    }
+    const QDateTime last = m_controller->lastChecked();
+    if (!last.isValid()) {
+        return u'\n' + i18nc("@info", "The list of updates is from an earlier check.");
+    }
+    return u'\n' + i18nc("@info %1 is a date and time", "The list of updates is from the last check that worked, %1.", QLocale().toString(last, QLocale::ShortFormat));
+}
+
 QString StatePresenter::details() const
 {
     switch (m_controller->state()) {
@@ -140,5 +156,5 @@ QString StatePresenter::details() const
     case UpdateController::Error:
         break;
     }
-    return m_controller->errorText();
+    return m_controller->errorText() + earlierNote();
 }

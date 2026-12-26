@@ -103,7 +103,7 @@ int main(int argc, char **argv)
             if (operation == "status"_L1) {
                 backend.queryOfflineStatus();
             } else if (operation == "check"_L1) {
-                backend.check(true);
+                backend.check(true, false, app.arguments().value(2) == "user"_L1);
             } else if (operation == "stage"_L1 || operation == "explain"_L1) {
                 backend.check(false);
             } else if (operation == "poweroff"_L1) {

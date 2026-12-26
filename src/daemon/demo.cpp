@@ -133,6 +133,13 @@ QList<UpdateService::DemoAction> Demo::actions(UpdateController *controller, Upd
         {i18nc("@action:inmenu", "Demo: Find nothing"), show({})},
         {i18nc("@action:inmenu", "Demo: Find a new version of the system"), show({.updates = {}, .newVersion = u"46"_s})},
         {i18nc("@action:inmenu", "Demo: Fail"), show({.updates = systemUpdates(), .failed = true})},
+        {i18nc("@action:inmenu", "Demo: Fail to check"),
+         [this, controller] {
+             if (!controller->busy()) {
+                 m_backend.failNext = u"Cannot reach the repository"_s;
+                 controller->checkNow();
+             }
+         }},
         {i18nc("@action:inmenu", "Demo: Passive"), show({.updates = systemUpdates(), .options = Options{.mode = Options::Passive}})},
         {i18nc("@action:inmenu", "Demo: Automatic"), show({.updates = systemUpdates(), .options = Options{.mode = Options::Automatic}})},
         {i18nc("@action:inmenu", "Demo: Forceful, 10 seconds after locking the screen"),

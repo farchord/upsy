@@ -234,6 +234,55 @@ private Q_SLOTS:
         QCOMPARE(backend->calls.last(), u"schedule"_s);
     }
 
+    void failedCheckKeepsTheOldList()
+    {
+        backend->available = someUpdates;
+        controller->start();
+        QTRY_VERIFY(!controller->busy() && controller->scheduled());
+        QVERIFY(!backend->checkedByUser);
+        QVERIFY(!controller->checkFailed());
+        const int count = controller->updateCount();
+        QVERIFY(count > 0);
+        const QDateTime last = controller->lastChecked();
+        backend->failNext = u"no network"_s;
+        controller->checkNow();
+        QTRY_COMPARE(controller->state(), UpdateController::Error);
+        QVERIFY(backend->checkedByUser);
+        QVERIFY(controller->checkFailed());
+        QCOMPARE(controller->updateCount(), count);
+        QCOMPARE(controller->lastChecked(), last);
+        QTRY_VERIFY(!controller->busy());
+        controller->checkNow();
+        QTRY_VERIFY(!controller->busy() && !controller->checkFailed());
+    }
+
+    void laterCheckClearsTheError_data()
+    {
+        QTest::addColumn<bool>("repositoriesRead");
+        QTest::newRow("only the look failed") << true;
+        QTest::newRow("no network") << false;
+    }
+
+    void laterCheckClearsTheError()
+    {
+        QFETCH(bool, repositoriesRead);
+        controller->start();
+        QTRY_VERIFY(!controller->busy());
+        const QDateTime before = controller->lastChecked();
+        backend->available = someUpdates;
+        backend->failNext = u"did not work"_s;
+        backend->failAfterRefresh = repositoriesRead;
+        controller->checkNow();
+        QTRY_VERIFY(!controller->busy() && controller->checkFailed());
+        // PackageKit announces every refresh, also one that has failed.
+        Q_EMIT backend->changedElsewhere();
+        QVERIFY(controller->busy());
+        QTRY_VERIFY(!controller->busy());
+        QCOMPARE(controller->state(), repositoriesRead ? UpdateController::RestartToInstall : UpdateController::Error);
+        QCOMPARE(controller->lastChecked() > before, repositoriesRead);
+        QVERIFY(controller->updateCount() > 0);
+    }
+
     void failedCheckKeepsSchedule()
     {
         backend->available = someUpdates;

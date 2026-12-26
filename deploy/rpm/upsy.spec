@@ -3,7 +3,7 @@
 %global _empty_manifest_terminate_build 0
 
 Name:           upsy
-Version:        0.9.0
+Version:        0.9.1
 Release:        1%{?dist}
 Summary:        Downloads updates in the background and installs them when you choose
 
@@ -116,6 +116,10 @@ desktop-file-validate %{buildroot}%{_sysconfdir}/xdg/autostart/%{app_id}.desktop
 %{_kf6_qtplugindir}/plasma/kcms/systemsettings/kcm_upsy.so
 
 %changelog
+* Sat Dec 26 2026 Steve Cossette <farchord@gmail.com> - 0.9.1-1
+- Try again when another program, such as Discover, interrupts a check
+- Say so when the list of updates is from an earlier check
+
 * Sat Dec 26 2026 Steve Cossette <farchord@gmail.com> - 0.9.0-1
 - Simplify the settings: on or off, and a Passive, Automatic or Forceful mode
 - Always install updates during a restart, with one reboot or two
