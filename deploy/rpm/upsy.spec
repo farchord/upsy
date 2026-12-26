@@ -19,6 +19,7 @@ BuildRequires:  gettext
 BuildRequires:  kf6-rpm-macros
 BuildRequires:  systemd-rpm-macros
 BuildRequires:  cmake(AppStreamQt)
+BuildRequires:  pkgconfig(appstream)
 BuildRequires:  cmake(KF6Config)
 BuildRequires:  cmake(KF6CoreAddons)
 BuildRequires:  cmake(KF6I18n)

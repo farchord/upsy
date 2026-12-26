@@ -19,7 +19,7 @@ add_library(updatecore STATIC
 # Also linked into the System Settings page, which is a plugin.
 set_target_properties(updatecore PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(updatecore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(updatecore PUBLIC Qt6::Core Qt6::DBus Qt6::Network PK::packagekitqt6 AppStreamQt)
+target_link_libraries(updatecore PUBLIC Qt6::Core Qt6::DBus Qt6::Network PK::packagekitqt6 AppStreamQt PRIVATE PkgConfig::APPSTREAM)
 if(SINGLE_RESTART)
     target_compile_definitions(updatecore PUBLIC UPDATER_SINGLE_RESTART)
 endif()

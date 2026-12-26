@@ -61,12 +61,13 @@ find_package(Qt6 6.6 REQUIRED COMPONENTS Core DBus Gui Network)
 find_package(KF6 6.0 REQUIRED COMPONENTS Config CoreAddons I18n Notifications)
 find_package(packagekitqt6 1.1.3 REQUIRED)
 find_package(AppStreamQt 1.0 REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(APPSTREAM REQUIRED IMPORTED_TARGET appstream)
 find_package(Gettext REQUIRED)
 
 # Soft reboots came with systemd 254. Upsy also checks this while running, in
 # case the packages are used with an older systemd than they were built with.
 if(UPDATER_SINGLE_RESTART STREQUAL "auto")
-    find_package(PkgConfig REQUIRED)
     pkg_check_modules(SYSTEMD QUIET systemd)
     if(SYSTEMD_FOUND AND SYSTEMD_VERSION VERSION_GREATER_EQUAL 254)
         set(SINGLE_RESTART ON)

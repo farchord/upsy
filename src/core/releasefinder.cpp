@@ -15,6 +15,9 @@
 #include <QNetworkRequest>
 #include <QRegularExpression>
 
+#undef signals // GLib uses this as an ordinary name
+#include <appstream.h>
+
 #include <algorithm>
 #include <chrono>
 
@@ -46,7 +49,8 @@ QList<SystemRelease> releasesOf(AppStream::Component component)
     const auto list = component.loadReleases(false).value_or(component.releasesPlain());
     QList<SystemRelease> result;
     for (const AppStream::Release &release : list.entries()) {
-        const QString details = release.url(AppStream::Release::UrlKindDetails);
+        // AppStreamQt has this only since 1.1.4, but the library below it had it before.
+        const QString details = QString::fromUtf8(as_release_get_url(release.cPtr(), AS_RELEASE_URL_KIND_DETAILS));
         result.append({
             .version = release.version(),
             .details = isWebPage(details) ? details : QString(),

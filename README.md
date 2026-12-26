@@ -56,7 +56,7 @@ keep backups.
         "cmake(Qt6Core)" "cmake(Qt6Qml)" "cmake(Qt6Svg)" \
         "cmake(KF6Config)" "cmake(KF6CoreAddons)" "cmake(KF6I18n)" \
         "cmake(KF6KCMUtils)" "cmake(KF6Kirigami)" "cmake(KF6Notifications)" "cmake(Plasma)" \
-        "cmake(packagekitqt6)" "cmake(AppStreamQt)" "pkgconfig(systemd)"
+        "cmake(packagekitqt6)" "cmake(AppStreamQt)" "pkgconfig(appstream)" "pkgconfig(systemd)"
 
     cmake -B build -G Ninja
     cmake --build build
