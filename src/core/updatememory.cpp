@@ -170,6 +170,62 @@ void UpdateMemory::setLogOutNeededInSession(const QString &value)
     m_store.setValue("logOutNeededInSession"_L1, value);
 }
 
+QString UpdateMemory::upgradeInBoot() const
+{
+    return m_store.value("upgradeInBoot"_L1).toString();
+}
+
+QString UpdateMemory::upgradeVersion() const
+{
+    return m_store.value("upgradeVersion"_L1).toString();
+}
+
+void UpdateMemory::setUpgrade(const QString &bootId, const QString &version)
+{
+    m_store.setValue("upgradeInBoot"_L1, bootId);
+    m_store.setValue("upgradeVersion"_L1, version);
+}
+
+QDateTime UpdateMemory::releasesChecked() const
+{
+    return m_store.value("releasesChecked"_L1).toDateTime();
+}
+
+void UpdateMemory::setReleasesChecked(const QDateTime &value)
+{
+    m_store.setValue("releasesChecked"_L1, value);
+}
+
+QString UpdateMemory::nextRelease() const
+{
+    return m_store.value("nextRelease"_L1).toString();
+}
+
+void UpdateMemory::setNextRelease(const QString &value)
+{
+    m_store.setValue("nextRelease"_L1, value);
+}
+
+QString UpdateMemory::nextReleaseDetails() const
+{
+    return m_store.value("nextReleaseDetails"_L1).toString();
+}
+
+void UpdateMemory::setNextReleaseDetails(const QString &value)
+{
+    m_store.setValue("nextReleaseDetails"_L1, value);
+}
+
+QString UpdateMemory::announcedRelease() const
+{
+    return m_store.value("announcedRelease"_L1).toString();
+}
+
+void UpdateMemory::setAnnouncedRelease(const QString &value)
+{
+    m_store.setValue("announcedRelease"_L1, value);
+}
+
 QDateTime UpdateMemory::waitingSince() const
 {
     return m_store.value("waitingSince"_L1).toDateTime();

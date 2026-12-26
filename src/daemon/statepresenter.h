@@ -20,6 +20,7 @@ Q_SIGNALS:
 
 private:
     QString programNames() const;
+    QString upgradeName() const;
     QString automaticNote() const;
 
     const UpdateController *const m_controller;

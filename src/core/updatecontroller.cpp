@@ -4,10 +4,14 @@
 #include "failurereport.h"
 #include "restartpackages.h"
 
+#include <AppStreamQt/utils.h>
+
 #include <QCryptographicHash>
 #include <QFile>
+#include <QSysInfo>
 #include <QVariantMap>
 
+#include <algorithm>
 #include <chrono>
 #include <utility>
 
@@ -18,6 +22,7 @@ UpdateController::UpdateController(UpdateBackend *backend, UpdateMemory *memory,
     : QObject(parent)
     , m_backend(backend)
     , m_memory(memory)
+    , m_systemVersion(QSysInfo::productVersion())
 {
     // A short tick rather than one long timer: a computer that was off or
     // asleep when a check was due then catches up soon after.
@@ -43,8 +48,20 @@ UpdateController::UpdateController(UpdateBackend *backend, UpdateMemory *memory,
         rememberStaged();
         settle();
     });
+    connect(backend, &UpdateBackend::upgradePrepared, this, &UpdateController::onUpgradePrepared);
+    connect(backend, &UpdateBackend::upgradeCancelled, this, &UpdateController::onUpgradeCancelled);
+    connect(backend, &UpdateBackend::repositories, this, [this](const QStringList &names) {
+        m_repositories = names;
+        Q_EMIT stateChanged();
+    });
     connect(backend, &UpdateBackend::scheduled, this, [this] {
-        m_operation = Operation::None;
+        if (std::exchange(m_operation, Operation::None) == Operation::ScheduleUpgrade) {
+            m_offline.upgradeScheduled = true;
+            m_memory->setUpgrade(bootId(), m_offline.upgradeTo);
+            rest();
+            Q_EMIT readyToRestart(false);
+            return;
+        }
         m_offline.scheduled = true;
         m_memory->setScheduledInBoot(bootId());
         m_memory->setMayReschedule(m_options.autoDownload && waitsForRestart());
@@ -91,6 +108,11 @@ void UpdateController::setAbilities(const SystemAbilities &abilities)
     m_abilities = abilities;
 }
 
+void UpdateController::setSystemVersion(const QString &version)
+{
+    m_systemVersion = version;
+}
+
 bool UpdateController::canInstallDuringRestart() const
 {
     return m_abilities.installDuringRestart;
@@ -126,6 +148,9 @@ void UpdateController::start()
     // After logging out and in, the system is still the one that needs a restart.
     m_leftovers.system = !bootId().isEmpty() && m_memory->restartNeededInBoot() == bootId();
     m_leftovers.session = !sessionId().isEmpty() && m_memory->logOutNeededInSession() == sessionId();
+    if (m_abilities.systemUpgrade) {
+        m_backend->findRepositories();
+    }
     begin(Operation::Status);
     m_backend->queryOfflineStatus();
 }
@@ -168,9 +193,10 @@ int UpdateController::updateCount() const
 
 QVariantList UpdateController::updates() const
 {
+    const QList<PendingUpdate> &source = m_offline.upgradeTo.isEmpty() ? m_updates : m_upgradeChanges;
     QVariantList list;
-    list.reserve(m_updates.size());
-    for (const PendingUpdate &update : m_updates) {
+    list.reserve(source.size());
+    for (const PendingUpdate &update : source) {
         list.append(QVariantMap{
             {u"name"_s, update.name},
             {u"version"_s, update.version},
@@ -247,9 +273,100 @@ void UpdateController::judgeUpdates()
     m_restartReason = m_options.installMode == UpdateOptions::Smart ? RestartPackages::firstMatch(m_updates, m_options.restartPackages) : QString();
 }
 
+bool UpdateController::canUpgradeSystem() const
+{
+    return m_abilities.systemUpgrade;
+}
+
+bool UpdateController::readyToUpgradeSystem() const
+{
+    if (busy() || !m_abilities.systemUpgrade || !m_updates.isEmpty() || !m_offline.upgradeTo.isEmpty()) {
+        return false;
+    }
+    return m_state == UpToDate || m_state == AppsNeedRestart || (m_state == Error && !m_offline.scheduled && !m_leftovers.system);
+}
+
+QString UpdateController::upgradeVersion() const
+{
+    return m_operation == Operation::PrepareUpgrade ? m_upgradeVersion : m_offline.upgradeTo;
+}
+
+bool UpdateController::upgradeScheduled() const
+{
+    return m_offline.upgradeScheduled;
+}
+
+QStringList UpdateController::repositories() const
+{
+    return m_repositories;
+}
+
+void UpdateController::downloadUpgrade(const QString &version)
+{
+    if (!readyToUpgradeSystem() || version.isEmpty()) {
+        return;
+    }
+    // The last check may have been a while ago, or about security updates alone.
+    startCheck(true, true, UpdateBackend::Scope::Everything);
+    m_upgradeWanted = version;
+}
+
+void UpdateController::upgradeAtNextRestart()
+{
+    if (busy() || m_offline.upgradeTo.isEmpty()) {
+        return;
+    }
+    begin(Operation::ScheduleUpgrade);
+    m_backend->scheduleUpgrade();
+}
+
+void UpdateController::cancelUpgrade()
+{
+    if (busy() || m_offline.upgradeTo.isEmpty()) {
+        return;
+    }
+    begin(Operation::CancelUpgrade);
+    m_backend->cancelUpgrade(true);
+}
+
+void UpdateController::onUpgradePrepared(const QList<PendingUpdate> &changes)
+{
+    m_operation = Operation::None;
+    m_offline = {};
+    m_offline.upgradeTo = m_upgradeVersion;
+    // What the user may want to keep comes first.
+    m_upgradeChanges = changes;
+    std::ranges::stable_partition(m_upgradeChanges, [](const PendingUpdate &change) {
+        return change.action == "Remove"_L1;
+    });
+    rest();
+}
+
+void UpdateController::onUpgradeCancelled()
+{
+    const Operation operation = std::exchange(m_operation, Operation::None);
+    m_offline = {};
+    m_upgradeChanges.clear();
+    m_memory->setUpgrade({}, {});
+    if (operation == Operation::ClearFailedUpgrade) {
+        explainFailedUpgrade();
+    } else {
+        startCheck(false, false, lastScope());
+    }
+}
+
+void UpdateController::explainFailedUpgrade()
+{
+    explain(m_upgradeProblem, FailureContext::UpgradeDuringRestart);
+}
+
 void UpdateController::checkNow()
 {
-    if (!busy() && m_abilities.problem == SystemAbilities::None) {
+    if (!busy() && !m_offline.upgradeTo.isEmpty()) {
+        // Looking for updates would find those for the new version.
+        begin(Operation::Recheck);
+        m_backend->queryOfflineStatus();
+    } else if (!busy() && m_abilities.problem == SystemAbilities::None) {
         startCheck(true, true, UpdateBackend::Scope::Everything);
     }
 }
@@ -352,6 +469,8 @@ void UpdateController::restingState()
     } else if (m_offline.scheduled) {
         // Shown even while paused: the next restart will install something.
         setState(RestartToInstall);
+    } else if (!m_offline.upgradeTo.isEmpty()) {
+        setState(RestartToUpgrade);
     } else if (m_leftovers.system) {
         setState(RestartToFinish);
     } else if (m_memory->pausedUntil() > QDateTime::currentDateTime()) {
@@ -380,7 +499,9 @@ bool UpdateController::wantsSchedule() const
 void UpdateController::settle(bool keepError)
 {
     m_keepError = keepError && m_state == Error;
-    if (!m_offline.scheduled && m_offline.staged && wantsSchedule() && !m_scheduleRefused) {
+    if (!m_offline.upgradeTo.isEmpty()) {
+        rest();
+    } else if (!m_offline.scheduled && m_offline.staged && wantsSchedule() && !m_scheduleRefused) {
         m_byUser = false;
         m_powerOff = false;
         startSchedule(true);
@@ -430,7 +551,7 @@ UpdateBackend::Scope UpdateController::lastScope() const
 
 void UpdateController::checkIfDue()
 {
-    if (busy() || m_abilities.problem != SystemAbilities::None || m_memory->pausedUntil() > QDateTime::currentDateTime()) {
+    if (busy() || !m_offline.upgradeTo.isEmpty() || m_abilities.problem != SystemAbilities::None || m_memory->pausedUntil() > QDateTime::currentDateTime()) {
         return;
     }
     m_scheduleRefused = false; // another try, now and then
@@ -498,9 +619,57 @@ void UpdateController::startStage(bool byUser)
     m_backend->stage(byUser);
 }
 
+/// Whether the status is about an upgrade of the system, which leaves nothing else to do.
+bool UpdateController::handleUpgradeStatus(Operation operation, const OfflineStatus &status)
+{
+    const QString scheduledIn = m_memory->upgradeInBoot();
+    if (!scheduledIn.isEmpty() && !status.upgradeScheduled) {
+        const QString version = m_memory->upgradeVersion();
+        m_memory->setUpgrade({}, {});
+        if (operation == Operation::Status && scheduledIn != bootId()) {
+            // The restart is over. A failed one leaves the preparations behind.
+            const bool arrived = AppStream::Utils::vercmpSimple(m_systemVersion, version) >= 0;
+            m_backend->forgetLastInstall();
+            if (arrived && status.lastInstall != OfflineStatus::Failed) {
+                m_memory->setFailureReport({});
+                Q_EMIT updatesInstalled(UpgradedSystem);
+            } else {
+                m_offline = status;
+                m_error = arrived ? tr("The system was upgraded to version %1, but not without problems.").arg(version)
+                                  : tr("The system was not upgraded to version %1 during the last restart.").arg(version);
+                m_upgradeProblem = status.lastError;
+                m_upgradeVersion = version;
+                begin(Operation::ClearFailedUpgrade);
+                m_backend->cancelUpgrade(false);
+                return true;
+            }
+        }
+    }
+    if (!status.upgradeTo.isEmpty()) {
+        if (status.upgradeTo != m_offline.upgradeTo) {
+            m_upgradeChanges.clear(); // from before the last login, or from another program
+        }
+        m_offline = status;
+        m_updates.clear();
+        restingState();
+        return true;
+    }
+    if (operation == Operation::Recheck && !m_offline.upgradeTo.isEmpty()) {
+        // Another program has cancelled it.
+        m_offline = {};
+        m_upgradeChanges.clear();
+        startCheck(false, false, lastScope());
+        return true;
+    }
+    return false;
+}
+
 void UpdateController::onOfflineStatus(const OfflineStatus &status)
 {
     const Operation operation = std::exchange(m_operation, Operation::None);
+    if (handleUpgradeStatus(operation, status)) {
+        return;
+    }
     if (operation == Operation::Recheck) {
         const bool unchanged = status.staged && (m_offline.staged || m_offline.scheduled);
         if (status.scheduled || unchanged) {
@@ -562,6 +731,7 @@ void UpdateController::onOfflineStatus(const OfflineStatus &status)
 void UpdateController::onChecked(const QList<PendingUpdate> &updates, bool staged)
 {
     m_operation = Operation::None;
+    const QString upgrade = std::exchange(m_upgradeWanted, {});
     m_updates = updates;
     m_known = true;
     judgeUpdates();
@@ -603,6 +773,14 @@ void UpdateController::onChecked(const QList<PendingUpdate> &updates, bool stage
         m_stagedByUser = false;
     }
 
+    if (!upgrade.isEmpty() && m_updates.isEmpty()) {
+        m_upgradeVersion = upgrade;
+        begin(Operation::PrepareUpgrade);
+        setProgress(0);
+        setState(Downloading);
+        m_backend->prepareUpgrade(upgrade);
+        return;
+    }
     if (std::exchange(m_followsChange, false) && m_state == Error) {
         // Often the echo of what has just failed. The user should get to read about it.
         settle(true);
@@ -666,6 +844,13 @@ void UpdateController::onFailed(const QString &message)
 {
     const Operation failed = m_operation;
     m_operation = Operation::None;
+    m_upgradeWanted.clear();
+    if (failed == Operation::ClearFailedUpgrade) {
+        // Tried again when the user cancels it, or prepares it anew.
+        qWarning("Could not clear the failed upgrade: %s", qUtf8Printable(message));
+        explainFailedUpgrade();
+        return;
+    }
     if (m_automatic && (failed == Operation::Schedule || failed == Operation::Unschedule)) {
         // The user did not ask for this, and can still choose what to do.
         qWarning("Could not change what the next restart does: %s", qUtf8Printable(message));
@@ -708,6 +893,17 @@ void UpdateController::onFailed(const QString &message)
         m_error = tr("The updates could not be installed.");
         explain(message, FailureContext::Install, m_updates);
         break;
+    case Operation::PrepareUpgrade:
+        m_error = tr("The new version of the system could not be downloaded.");
+        explain(message, FailureContext::DownloadUpgrade);
+        break;
+    case Operation::CancelUpgrade:
+        m_offline.upgradeScheduled = false;
+        m_memory->setUpgrade({}, {});
+        m_error = tr("The upgrade could not be cancelled completely.");
+        explain(message, FailureContext::Schedule);
+        break;
+    case Operation::ScheduleUpgrade:
     case Operation::Schedule:
     case Operation::Unschedule:
         explain(message, FailureContext::Schedule);
@@ -725,6 +921,9 @@ void UpdateController::explain(const QString &message, FailureContext::Task task
         m_error += (m_error.isEmpty() ? QString() : u"\n"_s) + message;
     }
     m_failure = {.task = task, .since = m_begun, .attempted = attempted};
+    if (task == FailureContext::DownloadUpgrade || task == FailureContext::UpgradeDuringRestart) {
+        m_failure.version = m_upgradeVersion;
+    }
     begin(Operation::Investigate);
     m_backend->investigate(m_failure);
 }
@@ -740,7 +939,7 @@ void UpdateController::onInvestigated(const FailureFacts &facts)
     if (!summary.isEmpty()) {
         m_error += u'\n' + summary;
     }
-    if (m_failure.attempted.isEmpty()) {
+    if (m_failure.attempted.isEmpty() && m_failure.task != FailureContext::UpgradeDuringRestart) {
         m_report = report;
     } else {
         m_report.clear();

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // Usage: packagekitlivecheck status|check|stage|poweroff|reboot|unschedule|install|programs|watch|explain|abilities [security]
+//        packagekitlivecheck upgrade <version>, or upgrade-reboot|upgrade-cancel|repositories
 // Runs one operation of PackageKitBackend, after a check if it needs one, and
 // prints every signal it sends. "watch" waits for changes by other programs.
 // "explain" reports on an install that failed during the last restart.
@@ -20,6 +21,9 @@ int main(int argc, char **argv)
     const auto scope = app.arguments().value(2) == "security"_L1 ? UpdateBackend::Scope::Security : UpdateBackend::Scope::Everything;
     QTextStream out(stdout);
     PackageKitBackend backend;
+    SystemAbilities abilities;
+    abilities.systemUpgrade = true;
+    backend.setAbilities(abilities);
     QList<PendingUpdate> found;
     QString message;
     FailureContext context{.task = FailureContext::Check, .since = QDateTime::currentDateTime()};
@@ -36,7 +40,7 @@ int main(int argc, char **argv)
             backend.investigate(context);
             return;
         }
-        finish(u"status staged=%1 scheduled=%2 last=%3 %4"_s.arg(s.staged).arg(s.scheduled).arg(s.lastInstall).arg(s.lastError));
+        finish(u"status staged=%1 scheduled=%2 last=%3 %4 upgrade=%5 scheduled=%6"_s.arg(s.staged).arg(s.scheduled).arg(s.lastInstall).arg(s.lastError, s.upgradeTo).arg(s.upgradeScheduled));
     });
     QObject::connect(&backend, &UpdateBackend::checked, &app, [&](const QList<PendingUpdate> &updates, bool staged) {
         found = updates;
@@ -63,6 +67,18 @@ int main(int argc, char **argv)
     QObject::connect(&backend, &UpdateBackend::unscheduled, &app, [&] {
         finish(u"unscheduled"_s);
     });
+    QObject::connect(&backend, &UpdateBackend::upgradePrepared, &app, [&](const QList<PendingUpdate> &changes) {
+        for (const PendingUpdate &u : changes) {
+            out << "  " << u.action << ' ' << u.name << ' ' << u.version << Qt::endl;
+        }
+        finish(u"upgrade prepared"_s);
+    });
+    QObject::connect(&backend, &UpdateBackend::upgradeCancelled, &app, [&] {
+        finish(u"upgrade cancelled"_s);
+    });
+    QObject::connect(&backend, &UpdateBackend::repositories, &app, [&](const QStringList &names) {
+        finish(u"repositories: "_s + names.join(u" | "_s));
+    });
     QObject::connect(&backend, &UpdateBackend::installStarted, &app, [&] {
         out << "install started" << Qt::endl;
     });
@@ -86,6 +102,9 @@ int main(int argc, char **argv)
             context.attempted = found;
         } else if (operation == "stage"_L1) {
             context.task = FailureContext::Download;
+        } else if (operation == "upgrade"_L1) {
+            context.task = FailureContext::DownloadUpgrade;
+            context.version = app.arguments().value(2);
         }
         backend.investigate(context);
     });
@@ -113,10 +132,18 @@ int main(int argc, char **argv)
             } else if (operation == "abilities"_L1) {
                 auto reader = new AbilitiesReader(&app);
                 QObject::connect(reader, &AbilitiesReader::finished, &app, [&](const SystemAbilities &a) {
-                    finish(u"backend=%1 problem=%2 smart=%3 duringRestart=%4 singleRestart=%5"_s
-                               .arg(a.backend).arg(int(a.problem)).arg(a.smart()).arg(a.installDuringRestart).arg(a.singleRestart));
+                    finish(u"backend=%1 problem=%2 smart=%3 duringRestart=%4 singleRestart=%5 upgrade=%6"_s
+                               .arg(a.backend).arg(int(a.problem)).arg(a.smart()).arg(a.installDuringRestart).arg(a.singleRestart).arg(a.systemUpgrade));
                 });
                 reader->read();
+            } else if (operation == "upgrade"_L1) {
+                backend.prepareUpgrade(app.arguments().value(2));
+            } else if (operation == "upgrade-reboot"_L1) {
+                backend.scheduleUpgrade();
+            } else if (operation == "upgrade-cancel"_L1) {
+                backend.cancelUpgrade(true);
+            } else if (operation == "repositories"_L1) {
+                backend.findRepositories();
             } else if (operation == "watch"_L1) {
                 out << "watching" << Qt::endl;
             } else {

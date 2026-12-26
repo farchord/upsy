@@ -21,6 +21,7 @@ QString iconName(const QString &state)
         {u"Installing"_s, u"installing"_s},
         {u"RestartToInstall"_s, u"restart-needed"_s},
         {u"RestartToFinish"_s, u"restart-needed"_s},
+        {u"RestartToUpgrade"_s, u"restart-needed"_s},
         {u"AppsNeedRestart"_s, u"apps-need-restart"_s},
         {u"Paused"_s, u"paused"_s},
     };

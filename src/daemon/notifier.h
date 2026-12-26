@@ -7,6 +7,7 @@
 
 #include <QPointer>
 
+class ReleaseFinder;
 class RestartPolicy;
 class StatePresenter;
 
@@ -18,6 +19,8 @@ class Notifier : public QObject
 public:
     Notifier(const UpdateController *controller, RestartPolicy *policy, const StatePresenter *presenter, QObject *parent = nullptr);
 
+    /// Tells about each new version of the system once.
+    void announceRelease(const ReleaseFinder &finder, UpdateMemory *memory);
     /// What the demo does instead of a restart.
     void pretendRestart();
     void pretendLogOut();

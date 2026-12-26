@@ -95,6 +95,12 @@ QString FailureReport::text(const QString &message, const FailureContext &contex
     case FailureContext::Schedule:
         doing = tr("Changing what the next restart does");
         break;
+    case FailureContext::DownloadUpgrade:
+        doing = tr("Downloading version %1 of the system").arg(context.version);
+        break;
+    case FailureContext::UpgradeDuringRestart:
+        doing = tr("Upgrading the system to version %1 during a restart").arg(context.version);
+        break;
     }
 
     QStringList parts;

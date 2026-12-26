@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 cmake_minimum_required(VERSION 3.22)
-project(upsy VERSION 0.7.0 LANGUAGES CXX)
+project(upsy VERSION 0.8.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -33,6 +33,9 @@ endforeach()
 set(UPDATER_SINGLE_RESTART "auto" CACHE STRING
     "Offer to install updates with one restart instead of two (experimental): ON, OFF, or auto to look for systemd 254 or newer")
 
+set(UPDATER_RELEASES_URL "" CACHE STRING
+    "Web address with the versions of the distribution, for when its AppStream file is late: an AppStream file, or JSON as Fedora has it; empty = only the file")
+
 option(BUILD_TESTING "Build the tests" ON)
 option(BUILD_PLASMA "Build the Plasma widget and the System Settings page" ON)
 
@@ -54,9 +57,10 @@ include(KDECMakeSettings)
 include(KDECompilerSettings NO_POLICY_SCOPE)
 include(FeatureSummary)
 
-find_package(Qt6 6.6 REQUIRED COMPONENTS Core DBus Gui)
+find_package(Qt6 6.6 REQUIRED COMPONENTS Core DBus Gui Network)
 find_package(KF6 6.0 REQUIRED COMPONENTS Config CoreAddons I18n IdleTime Notifications)
 find_package(packagekitqt6 1.1.3 REQUIRED)
+find_package(AppStreamQt 1.0 REQUIRED)
 find_package(Gettext REQUIRED)
 
 # Soft reboots came with systemd 254. Upsy also checks this while running, in

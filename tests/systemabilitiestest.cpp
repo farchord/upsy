@@ -55,6 +55,16 @@ private Q_SLOTS:
         QVERIFY(!withoutDetails.updateDetails && !withoutDetails.smart());
     }
 
+    void systemUpgrades()
+    {
+        QVERIFY(SystemAbilities::judge(u"dnf5"_s, Dnf5Roles, true, false, {}).systemUpgrade);
+        QVERIFY(!SystemAbilities::judge(u"dnf5"_s, Dnf5Roles & ~(1ULL << 33), true, false, {}).systemUpgrade);
+        QVERIFY(!SystemAbilities::judge(u"dnf5"_s, Dnf5Roles, false, false, {}).systemUpgrade);
+        QVERIFY(!SystemAbilities::judge(u"dnf5"_s, Dnf5Roles, true, true, {}).systemUpgrade);
+        QVERIFY(!SystemAbilities::judge(u"apt"_s, Dnf5Roles, true, false, {}).systemUpgrade);
+        QVERIFY(SystemAbilities::judge(u"zypp"_s, Dnf5Roles, true, false, {}).upgradeNeedsSimulation);
+    }
+
     void unusableSystems()
     {
         QCOMPARE(SystemAbilities::judge(u"nix"_s, Dnf5Roles, true, false, u"261"_s).problem, SystemAbilities::UnknownBackend);

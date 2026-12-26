@@ -33,6 +33,7 @@ public:
         Installing,
         RestartToInstall, ///< offline updates are waiting for a restart
         RestartToFinish, ///< installed, but the running system still uses old files
+        RestartToUpgrade, ///< a new version of the whole system is downloaded
         AppsNeedRestart, ///< installed, only the session or some programs need restarting
         Paused,
         Error,
@@ -42,6 +43,7 @@ public:
     enum Outcome {
         InstalledNothingToRestart,
         InstalledOffline,
+        UpgradedSystem,
     };
     Q_ENUM(Outcome)
 
@@ -53,6 +55,8 @@ public:
 
     /// To be called before start().
     void setAbilities(const SystemAbilities &abilities);
+    /// The version of the distribution, if it is not the one in /etc/os-release.
+    void setSystemVersion(const QString &version);
 
     /// Picks up where the last session stopped and starts the regular checks.
     void start();
@@ -84,6 +88,17 @@ public:
     /// False until a check has succeeded.
     bool updatesKnown() const;
 
+    /// Whether this system can upgrade itself to a new version at all.
+    bool canUpgradeSystem() const;
+    /// Whether it can do so now. Ordinary updates come first.
+    bool readyToUpgradeSystem() const;
+    /// The version that is being downloaded or waits for a restart; empty otherwise.
+    QString upgradeVersion() const;
+    /// Whether the next restart upgrades the system.
+    bool upgradeScheduled() const;
+    /// Where packages come from. Empty until known.
+    QStringList repositories() const;
+
     /// Whether updates can wait for a restart on this system.
     bool canInstallDuringRestart() const;
 
@@ -93,6 +108,10 @@ public:
     Q_INVOKABLE void installNow(bool unattended = false);
     Q_INVOKABLE void installAtNextRestart(bool thenPowerOff = false, bool unattended = false);
     Q_INVOKABLE void cancelInstallAtNextRestart();
+    /// These are only ever for the user. Upgrading the system never starts by itself.
+    Q_INVOKABLE void downloadUpgrade(const QString &version);
+    Q_INVOKABLE void upgradeAtNextRestart();
+    Q_INVOKABLE void cancelUpgrade();
     Q_INVOKABLE void pause(int days);
     Q_INVOKABLE void resume();
     Q_INVOKABLE void dismissAppsNeedRestart();
@@ -108,7 +127,22 @@ Q_SIGNALS:
     void updatesInstalled(UpdateController::Outcome outcome);
 
 private:
-    enum class Operation { None, Status, Recheck, Check, Stage, Schedule, Unschedule, Install, Programs, Investigate };
+    enum class Operation {
+        None,
+        Status,
+        Recheck,
+        Check,
+        Stage,
+        Schedule,
+        Unschedule,
+        Install,
+        Programs,
+        Investigate,
+        PrepareUpgrade,
+        ScheduleUpgrade,
+        CancelUpgrade,
+        ClearFailedUpgrade,
+    };
 
     void begin(Operation operation);
     void setState(State state);
@@ -130,6 +164,10 @@ private:
     void judgeUpdates();
 
     void onOfflineStatus(const OfflineStatus &status);
+    bool handleUpgradeStatus(Operation operation, const OfflineStatus &status);
+    void onUpgradePrepared(const QList<PendingUpdate> &changes);
+    void onUpgradeCancelled();
+    void explainFailedUpgrade();
     void onChecked(const QList<PendingUpdate> &updates, bool staged);
     void onInstalled();
     void onOutdatedPrograms(const QStringList &names);
@@ -167,6 +205,12 @@ private:
     QString m_error;
     QString m_report; // about m_error, unless the memory has it
     FailureContext m_failure;
+    QString m_systemVersion;
+    QString m_upgradeWanted; // the version to download if the running check finds no updates
+    QString m_upgradeVersion; // being downloaded, or the one that failed
+    QString m_upgradeProblem; // what the package manager said
+    QList<PendingUpdate> m_upgradeChanges;
+    QStringList m_repositories;
     QDateTime m_begun; // when the running operation did
     QString m_restartReason;
     int m_progress = 0;

@@ -54,6 +54,20 @@ public:
     /// Login session in which something was installed that needs a new login.
     QString logOutNeededInSession() const;
     void setLogOutNeededInSession(const QString &value);
+    /// Boot in which an upgrade of the system was scheduled, and to which version; empty if none was.
+    QString upgradeInBoot() const;
+    QString upgradeVersion() const;
+    void setUpgrade(const QString &bootId, const QString &version);
+    /// Used by ReleaseFinder.
+    QDateTime releasesChecked() const;
+    void setReleasesChecked(const QDateTime &value);
+    QString nextRelease() const;
+    void setNextRelease(const QString &value);
+    QString nextReleaseDetails() const;
+    void setNextReleaseDetails(const QString &value);
+    /// The version that the user was told about last.
+    QString announcedRelease() const;
+    void setAnnouncedRelease(const QString &value);
     /// Used by RestartPolicy.
     QDateTime waitingSince() const;
     void setWaitingSince(const QDateTime &value);

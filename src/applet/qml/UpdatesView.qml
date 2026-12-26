@@ -15,11 +15,15 @@ PlasmaExtras.Representation {
     /// Shows all about the last failure instead of the updates.
     required property bool showReport
 
+    /// Shows what to know before upgrading the system.
+    required property bool showUpgrade
+
     signal reportRequested(show: bool)
+    signal upgradeRequested(show: bool)
 
     readonly property bool canInstallOffline: client.state === "RestartToInstall"
     // Nothing to do and nothing to list: say so in the middle instead.
-    readonly property bool resting: !showReport && (!client.available
+    readonly property bool resting: !showReport && !showUpgrade && (!client.available
         || (!client.busy && list.count === 0 && (client.state === "UpToDate" || client.state === "Paused")))
 
     // The updates whose description is open. Kept here because the list forgets rows that scroll away.
@@ -57,13 +61,13 @@ PlasmaExtras.Representation {
                     Kirigami.Heading {
                         Layout.fillWidth: true
                         level: 3
-                        text: view.client.title
+                        text: view.showUpgrade ? i18nc("@title %1 is a system and its version", "Upgrade to %1", view.client.newVersionName) : view.client.title
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                     }
                     PlasmaComponents.Label {
                         Layout.fillWidth: true
-                        visible: text.length > 0
+                        visible: text.length > 0 && !view.showUpgrade
                         text: view.client.details
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
@@ -142,8 +146,41 @@ PlasmaExtras.Representation {
                 Layout.fillWidth: true
                 Layout.margins: Kirigami.Units.smallSpacing
                 spacing: Kirigami.Units.smallSpacing
-                visible: !view.client.busy && !view.showReport
+                visible: view.showUpgrade
 
+                PlasmaComponents.Button {
+                    icon.name: "go-previous"
+                    text: i18nc("@action:button", "Back")
+                    onClicked: view.upgradeRequested(false)
+                }
+                PlasmaComponents.Button {
+                    enabled: view.client.readyToUpgradeSystem
+                    icon.name: "download"
+                    text: i18nc("@action:button %1 is a system and its version", "Download %1", view.client.newVersionName)
+                    onClicked: {
+                        view.client.downloadUpgrade();
+                        view.upgradeRequested(false);
+                    }
+                }
+            }
+            Flow {
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.smallSpacing
+                spacing: Kirigami.Units.smallSpacing
+                visible: !view.client.busy && !view.showReport && !view.showUpgrade
+
+                PlasmaComponents.Button {
+                    visible: view.client.state === "RestartToUpgrade"
+                    icon.name: "system-reboot-update"
+                    text: i18nc("@action:button", "Restart and Upgrade…")
+                    onClicked: view.client.upgradeAndRestart()
+                }
+                PlasmaComponents.Button {
+                    visible: view.client.state === "RestartToUpgrade"
+                    icon.name: "dialog-cancel"
+                    text: i18nc("@action:button", "Cancel Upgrade")
+                    onClicked: view.client.cancelUpgrade()
+                }
                 PlasmaComponents.Button {
                     visible: view.canInstallOffline
                     icon.name: "system-reboot-update"
@@ -222,8 +259,101 @@ PlasmaExtras.Representation {
     }
 
     PlasmaComponents.ScrollView {
+        id: upgradePage
+
         anchors.fill: parent
-        visible: !view.showReport
+        visible: view.showUpgrade
+        PlasmaComponents.ScrollBar.horizontal.policy: PlasmaComponents.ScrollBar.AlwaysOff
+
+        contentItem: Flickable {
+            clip: true
+            contentHeight: upgradeText.implicitHeight + Kirigami.Units.largeSpacing * 2
+
+            ColumnLayout {
+                id: upgradeText
+
+                component Paragraph: PlasmaComponents.Label {
+                    Layout.fillWidth: true
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                }
+
+                x: Kirigami.Units.largeSpacing
+                y: Kirigami.Units.largeSpacing
+                width: parent.width - Kirigami.Units.largeSpacing * 3
+                spacing: Kirigami.Units.largeSpacing
+
+                Paragraph {
+                    text: i18nc("@info", "This replaces the whole system with its new version. Your files and settings stay, but make a backup first.")
+                }
+                Paragraph {
+                    text: i18nc("@info", "It is downloaded while you keep working, which is often several gigabytes. An administrator's password is needed. Then you choose when to restart. The computer cannot be used while it installs, which can take an hour or more.")
+                }
+                Paragraph {
+                    visible: view.client.repositories.length > 0
+                    text: i18nc("@info", "Software from additional sources can stop the upgrade if it is not ready for the new version. Look through your sources:")
+                }
+                Paragraph {
+                    visible: view.client.repositories.length > 0
+                    text: view.client.repositories.map(name => "• " + name).join("\n")
+                    font: Kirigami.Theme.smallFont
+                }
+            }
+        }
+    }
+
+    footer: PlasmaExtras.PlasmoidHeading {
+        position: PlasmaComponents.ToolBar.Footer
+        visible: view.client.newVersion.length > 0 && !view.showReport && !view.showUpgrade
+
+        contentItem: RowLayout {
+            spacing: Kirigami.Units.smallSpacing
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.smallSpacing
+                spacing: 0
+
+                PlasmaComponents.Label {
+                    Layout.fillWidth: true
+                    text: i18nc("@info %1 is a system and its version", "%1 is available", view.client.newVersionName)
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                }
+                PlasmaComponents.Label {
+                    Layout.fillWidth: true
+                    visible: text.length > 0
+                    text: {
+                        if (!view.client.canUpgradeSystem) {
+                            return i18nc("@info", "Its website says how to upgrade.");
+                        }
+                        return view.client.readyToUpgradeSystem || view.client.busy ? "" : i18nc("@info", "Finish the ordinary updates first.");
+                    }
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    font: Kirigami.Theme.smallFont
+                    opacity: 0.75
+                }
+            }
+            PlasmaComponents.Button {
+                visible: view.client.newVersionDetails.length > 0
+                icon.name: "internet-services"
+                text: i18nc("@action:button", "Website")
+                onClicked: Qt.openUrlExternally(view.client.newVersionDetails)
+            }
+            PlasmaComponents.Button {
+                visible: view.client.canUpgradeSystem
+                enabled: view.client.readyToUpgradeSystem
+                icon.name: "system-upgrade"
+                text: i18nc("@action:button", "Upgrade…")
+                onClicked: view.upgradeRequested(true)
+            }
+        }
+    }
+
+    PlasmaComponents.ScrollView {
+        anchors.fill: parent
+        visible: !view.showReport && !view.showUpgrade
 
         // Only vertical scrolling: names and versions are cut short instead.
         PlasmaComponents.ScrollBar.horizontal.policy: PlasmaComponents.ScrollBar.AlwaysOff

@@ -59,6 +59,11 @@ KCM.SimpleKCM {
             setting: "dailySecurityChecks"
             applies: kcm.settings.checkIntervalHours > 24
         }
+        SettingCheckBox {
+            Kirigami.FormData.label: i18nc("@label", "New versions of the system:")
+            text: i18nc("@option:check", "Tell me when one is out")
+            setting: "announceReleases"
+        }
 
         Item {
             Kirigami.FormData.isSection: true

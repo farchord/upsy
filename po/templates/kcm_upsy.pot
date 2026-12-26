@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Upsy\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 15:12+0000\n"
+"POT-Creation-Date: 2026-12-26 00:59+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -49,46 +49,56 @@ msgctxt "@option:check"
 msgid "Check for them every day"
 msgstr ""
 
-#: src/kcm/ui/Advanced.qml:68
+#: src/kcm/ui/Advanced.qml:63
+msgctxt "@label"
+msgid "New versions of the system:"
+msgstr ""
+
+#: src/kcm/ui/Advanced.qml:64
+msgctxt "@option:check"
+msgid "Tell me when one is out"
+msgstr ""
+
+#: src/kcm/ui/Advanced.qml:73
 msgctxt "@label:spinbox"
 msgid "I am away after:"
 msgstr ""
 
-#: src/kcm/ui/Advanced.qml:74
+#: src/kcm/ui/Advanced.qml:79
 msgctxt "@item:valuesuffix"
 msgid "%1 minute"
 msgid_plural "%1 minutes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/kcm/ui/Advanced.qml:78
+#: src/kcm/ui/Advanced.qml:83
 msgctxt "@label:spinbox"
 msgid "Never restart by itself between:"
 msgstr ""
 
-#: src/kcm/ui/Advanced.qml:86
+#: src/kcm/ui/Advanced.qml:91
 msgctxt "@label between … and …"
 msgid "and"
 msgstr ""
 
-#: src/kcm/ui/Advanced.qml:93
+#: src/kcm/ui/Advanced.qml:98
 msgctxt "@label:spinbox"
 msgid "Put off a deadline up to:"
 msgstr ""
 
-#: src/kcm/ui/Advanced.qml:98
+#: src/kcm/ui/Advanced.qml:103
 msgctxt "@item:valuesuffix"
 msgid "%1 time"
 msgid_plural "%1 times"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/kcm/ui/Advanced.qml:107
+#: src/kcm/ui/Advanced.qml:112
 msgctxt "@label"
 msgid "Experimental:"
 msgstr ""
 
-#: src/kcm/ui/Advanced.qml:108
+#: src/kcm/ui/Advanced.qml:113
 msgctxt "@option:check"
 msgid "Install with one restart instead of two"
 msgstr ""

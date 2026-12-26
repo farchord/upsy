@@ -25,6 +25,7 @@ An experienced look would help most with:
   reboot.
 - `src/core/restartpolicy.cpp` and `src/daemon/systemguard.cpp`: restarting without being asked, if the user chose that.
 - `src/core/systemabilities.cpp`: which package managers can do what.
+- `src/core/releasefinder.cpp`: finding new versions of a distribution, on others than Fedora too.
 - `src/core/restartpackages.cpp`: the packages that should wait for a restart.
 - `src/core/updatecontroller.cpp`: what happens after errors, interrupted updates and unexpected restarts.
 - `deploy/rpm/upsy.spec`: Fedora packaging.
@@ -40,9 +41,11 @@ An experienced look would help most with:
 | Upgrading Upsy with dnf while it runs | Ubuntu, with the packages from `deploy/rpm/upsy.spec` |
 | Installing during a restart, before turning off, and with a single restart, also Plymouth's progress screen | Virtual machine with the same PackageKit, driven by a script instead of the popup |
 | Details after a failure: failing scripts, file conflicts, damaged and missing packages | Real PackageKit with packages that fail on purpose; one of them also during a restart in the virtual machine |
+| Finding a new version of the system | Automatic tests with made-up lists, and the AppStream file in the virtual machine. Fedora's web address only by reading what it answers |
+| Upgrading to a new version of the system | The virtual machine, between two made-up versions of three packages: one upgrade that works, one with a failing package |
 | Hiding what a system cannot do | Automatic tests, the settings page without PackageKit's service for restarts, and a build without the single restart. No other package manager than DNF5 was tried |
 
-Not tested yet: this version on Fedora, where only version 0.5.0 with DNF5's own service has installed real updates;
+Not tested yet: a real upgrade from one Fedora version to the next, so try it in a virtual machine first;
 automatic restarts, the password prompt, real hardware, and running next to Discover's automatic updates. Treat it as a prototype, and
 keep backups.
 
@@ -52,7 +55,7 @@ keep backups.
         "cmake(Qt6Core)" "cmake(Qt6Qml)" "cmake(Qt6Svg)" \
         "cmake(KF6Config)" "cmake(KF6CoreAddons)" "cmake(KF6I18n)" "cmake(KF6IdleTime)" \
         "cmake(KF6KCMUtils)" "cmake(KF6Kirigami)" "cmake(KF6Notifications)" "cmake(Plasma)" \
-        "cmake(packagekitqt6)" "pkgconfig(systemd)"
+        "cmake(packagekitqt6)" "cmake(AppStreamQt)" "pkgconfig(systemd)"
 
     cmake -B build -G Ninja
     cmake --build build
@@ -91,6 +94,19 @@ failed if `rpm-plugin-syslog` is installed, which the package recommends. The lo
 
 PackageKit lets whoever sits at the computer install updates without a password, but not remote users.
 
+## New versions of the system
+
+When a new version of the distribution is out, a line at the bottom of the popup says so, after one notification. Upsy never upgrades to
+it by itself, whatever the settings are. **Upgrade…** first explains what happens and lists the enabled repositories, because
+one that is not ready for the new version can stop the upgrade. Then:
+
+1. Ordinary updates come first. If there are any, Upsy offers those instead.
+2. The new version is downloaded, which needs an administrator's password. The popup then lists the changes, with the packages that will be removed on top.
+3. Nothing else happens until **Restart and Upgrade…**. An ordinary restart does not install it. Until then, or until
+   **Cancel Upgrade**, there are no other updates, because PackageKit only thinks of the new version.
+
+If it fails, the report has the commands to try the same in a terminal. The checks for new versions can be turned off on the Advanced page.
+
 ## Settings
 
 | Setting | Choices, default first |
@@ -99,7 +115,7 @@ PackageKit lets whoever sits at the computer install updates without a password,
 | When updates wait for me | Remind me; only the tray icon; also restart while I am away; also restart after some days |
 | Check for updates | Daily, weekly, monthly, custom |
 | Download without asking | On, off |
-| Advanced | More packages for Smart, daily security checks, when you count as away, hours without automatic restarts, how often a deadline can be put off, one restart instead of two |
+| Advanced | More packages for Smart, daily security checks, news about new versions of the system, when you count as away, hours without automatic restarts, how often a deadline can be put off, one restart instead of two |
 
 **During a restart** schedules the updates as soon as they are downloaded. A restart from Plasma's menu always takes
 two restarts; the single restart works only from the popup. While updates are paused, a restart installs nothing.
@@ -134,6 +150,16 @@ say whether a package manager knows which updates need a restart, so `src/core/s
 made by reading PackageKit's source. Without that knowledge there is no Smart mode. Upsy refuses to work with package managers
 that are not on the list, because some ignore the request to only download.
 
+New versions of the system come from the distribution's own AppStream file, `/usr/share/metainfo/<id>.metainfo.xml` with the type
+`operating-system`. A new stable release in there is offered once its date has come, always the next one after the
+running version. If a distribution updates that file late, `UPDATER_RELEASES_URL` can name a web address to ask once a day as well. It
+answers with such an AppStream file, or with JSON like
+[Fedora's](https://admin.fedoraproject.org/pkgdb/api/collections/), which the spec file sets. The request says nothing about the computer but
+"Upsy". Distributions with neither, and rolling ones, just never show anything.
+
+Upgrading works where PackageKit's package manager can do it during a restart: DNF5, and Zypper, which was not tried. Elsewhere the
+popup only shows the news and a link to the distribution's website.
+
 The single restart needs systemd 254 (2023) or newer. The build leaves it out if systemd is older or not found, and
 the program checks again while running. After such a restart Plymouth would not show its screen, because systemd
 thinks that it still runs. The package adds a small file for `plymouth-start.service` that solves this. It
@@ -149,6 +175,7 @@ The texts are ready to be translated, but there are no translations yet. See `po
 | --- | --- | --- |
 | `BUILD_PLASMA` | `ON` | Build the Plasma widget and the System Settings page |
 | `UPDATER_SINGLE_RESTART` | `auto` | Offer one restart instead of two: `ON`, `OFF`, or `auto` to look for systemd 254 or newer |
+| `UPDATER_RELEASES_URL` | empty | Web address with the versions of the distribution, besides its AppStream file |
 | `UPDATER_NAME` | `Upsy` | Name of the program shown to the user |
 | `UPDATER_LOGO` | `icons/upsy.svg` | Logo in System Settings and notifications: an installed icon's name, or an SVG file to install |
 | `UPDATER_TRAY_LOGO` | `icons/upsy-symbolic.svg` | Logo in the tray: an installed icon's name, or an SVG/PNG file to embed. If the name ends in `-symbolic`, it is painted in the theme's text color, otherwise it keeps its colors |
@@ -164,7 +191,7 @@ The distribution's name in messages such as "Fedora Linux is up to date" comes f
 
 ## Code
 
-- `src/core`: the update logic. Needs only QtCore, QtDBus and PackageKit-Qt. `UpdateBackend` is one package
+- `src/core`: the update logic. Needs only QtCore, QtDBus, QtNetwork, AppStreamQt and PackageKit-Qt. `UpdateBackend` is one package
   manager, `PackageKitBackend` talks to PackageKit, `FakeBackend` pretends, and `UpdateController` decides what happens when.
 - `src/settings`: the user's choices, `~/.config/upsyrc`, as a KConfig schema shared by the program and
   the settings page.
@@ -173,7 +200,7 @@ The distribution's name in messages such as "Fedora Linux is up to date" comes f
 - `src/applet`: the Plasma widget.
 - `src/kcm`: the System Settings page.
 - `tests/controllertest`, `tests/policytest`, `tests/outdatedprogramstest`, `tests/descriptiontexttest`, `tests/failurereporttest`,
-  `tests/systemabilitiestest`, `tests/coretranslatortest`: run with `ctest --test-dir build`.
+  `tests/systemabilitiestest`, `tests/releasefindertest`, `tests/coretranslatortest`: run with `ctest --test-dir build`.
 - `tests/packagekitlivecheck`: runs one real operation. `install` really installs updates, so use it in a throwaway
   virtual machine.
 

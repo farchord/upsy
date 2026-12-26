@@ -106,6 +106,36 @@ void FakeBackend::installNow(bool interactive)
     });
 }
 
+void FakeBackend::prepareUpgrade(const QString &version)
+{
+    later(u"upgrade "_s + version, 10, [this, version] {
+        offline = {};
+        offline.upgradeTo = version;
+        Q_EMIT upgradePrepared(upgrade);
+    });
+}
+
+void FakeBackend::scheduleUpgrade()
+{
+    later(u"schedule upgrade"_s, 1, [this] {
+        offline.upgradeScheduled = true;
+        Q_EMIT scheduled();
+    });
+}
+
+void FakeBackend::cancelUpgrade(bool interactive)
+{
+    later(interactive ? u"cancel upgrade"_s : u"cancel upgrade unattended"_s, 1, [this] {
+        offline = {};
+        Q_EMIT upgradeCancelled();
+    });
+}
+
+void FakeBackend::findRepositories()
+{
+    Q_EMIT repositories(enabledRepositories);
+}
+
 void FakeBackend::findOutdatedPrograms()
 {
     later(u"programs"_s, 1, [this] {

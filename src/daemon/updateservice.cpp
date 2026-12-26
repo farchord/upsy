@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "updateservice.h"
 
+#include "releasefinder.h"
 #include "restartpolicy.h"
 #include "statepresenter.h"
 
@@ -52,6 +53,13 @@ QString UpdateService::name()
 QString UpdateService::demoName()
 {
     return u"org.upsy.daemon.demo"_s;
+}
+
+void UpdateService::setReleaseFinder(ReleaseFinder *finder)
+{
+    m_finder = finder;
+    connect(finder, &ReleaseFinder::changed, this, &UpdateService::announceChanges);
+    announceChanges();
 }
 
 void UpdateService::setLogOutFunction(const std::function<void()> &logOut)
@@ -147,6 +155,44 @@ QString UpdateService::failureReport() const
     return m_controller->failureReport();
 }
 
+QString UpdateService::newVersion() const
+{
+    // Once it is on its way, the state says so.
+    const auto next = m_finder ? m_finder->next() : std::nullopt;
+    return next && m_controller->upgradeVersion().isEmpty() ? next->version : QString();
+}
+
+QString UpdateService::newVersionName() const
+{
+    const QString version = newVersion();
+    return version.isEmpty() ? QString() : m_finder->system().name + u' ' + version;
+}
+
+QString UpdateService::newVersionDetails() const
+{
+    return newVersion().isEmpty() ? QString() : m_finder->detailsUrl();
+}
+
+bool UpdateService::canUpgradeSystem() const
+{
+    return m_controller->canUpgradeSystem();
+}
+
+bool UpdateService::readyToUpgradeSystem() const
+{
+    return m_controller->readyToUpgradeSystem();
+}
+
+bool UpdateService::upgradeScheduled() const
+{
+    return m_controller->upgradeScheduled();
+}
+
+QStringList UpdateService::repositories() const
+{
+    return m_controller->repositories();
+}
+
 qlonglong UpdateService::restartAt() const
 {
     const QDateTime end = m_policy->countdownEnd();
@@ -180,6 +226,9 @@ QStringList UpdateService::demoActions() const
 void UpdateService::Check()
 {
     m_controller->checkNow();
+    if (m_finder) {
+        m_finder->look();
+    }
 }
 
 void UpdateService::Download()
@@ -241,6 +290,26 @@ void UpdateService::proceed(bool unattended)
     default:
         break;
     }
+}
+
+void UpdateService::DownloadUpgrade()
+{
+    m_controller->downloadUpgrade(newVersion());
+}
+
+void UpdateService::UpgradeAndRestart()
+{
+    if (m_controller->busy() || m_controller->state() != UpdateController::RestartToUpgrade) {
+        return;
+    }
+    m_restartAfterScheduling = true;
+    m_unattended = false;
+    m_controller->upgradeAtNextRestart();
+}
+
+void UpdateService::CancelUpgrade()
+{
+    m_controller->cancelUpgrade();
 }
 
 void UpdateService::Restart()

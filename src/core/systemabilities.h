@@ -24,6 +24,8 @@ struct SystemAbilities {
     bool installedVersions = true;
     bool installDuringRestart = true;
     bool singleRestart = false;
+    bool systemUpgrade = false; // to a new version of the distribution
+    bool upgradeNeedsSimulation = false; // or else it works with old metadata
 
     /// Whether the Smart mode has enough to go by.
     bool smart() const
