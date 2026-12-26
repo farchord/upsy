@@ -265,7 +265,7 @@ KCM.SimpleKCM {
             ExplainedRadio {
                 visible: installHeading.visible
                 text: i18nc("@option:radio How should updates be installed?", "One reboot (experimental)")
-                explanation: i18nc("@info %1 is the name of the program", "Saves one restart when you use %1's own button. Other restarts still take two.", kcm.programName)
+                explanation: i18nc("@info %1 is the name of the program", "Saves one restart when you use %1's own button. Other restarts still take two. On some computers the screen looks frozen while the updates install, which can take several minutes. Do not switch the computer off; it restarts by itself.", kcm.programName)
                 group: installGroup
                 setting: "singleRestart"
                 value: true

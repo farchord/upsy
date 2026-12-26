@@ -131,7 +131,8 @@ cancelled. Otherwise there are three modes:
 
 Updates are always installed during a restart, never into the running system. The standard way takes **two reboots**.
 **One reboot** is experimental and works only from Upsy's own buttons, countdown included. A restart from
-Plasma's menu always takes two. While updates are paused, a restart installs nothing.
+Plasma's menu always takes two. On a laptop with two AMD graphics chips, the boot picture stood still while the updates
+installed, without showing any progress. They were installed all the same, so never switch the computer off then. While updates are paused, a restart installs nothing.
 
 Security updates are not treated differently, but the popup and the notifications say how many there are.
 
