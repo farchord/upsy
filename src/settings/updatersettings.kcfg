@@ -5,31 +5,28 @@
       xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
     <kcfgfile name="upsyrc" />
     <group name="Updates">
-        <entry name="installMode" key="InstallMode" type="Enum">
-            <label>When updates are installed</label>
+        <entry name="enabled" key="Enabled" type="Bool">
+            <label>Look after updates at all</label>
+            <default>true</default>
+        </entry>
+        <entry name="mode" key="Mode" type="Enum">
+            <label>How much happens without the user</label>
             <choices>
-                <choice name="OnRestart" />
-                <choice name="Smart" />
-                <choice name="RightAway" />
+                <choice name="Passive" />
+                <choice name="Automatic" />
+                <choice name="Forceful" />
             </choices>
-            <default>OnRestart</default>
+            <default>Automatic</default>
         </entry>
-        <entry name="restartPackages" key="RestartPackages" type="StringList">
-            <label>Further packages that the Smart mode only installs during a restart</label>
-        </entry>
-        <entry name="dailySecurityChecks" key="DailySecurityChecks" type="Bool">
-            <label>Look for security updates every day, whatever the interval</label>
-            <default>true</default>
-        </entry>
-        <entry name="checkIntervalHours" key="CheckIntervalHours" type="Int">
-            <label>Hours between two checks for updates</label>
-            <default>24</default>
-            <min>1</min>
-            <max>2160</max>
-        </entry>
-        <entry name="autoDownload" key="AutoDownload" type="Bool">
-            <label>Download updates as soon as they are found</label>
-            <default>true</default>
+        <entry name="checkFrequency" key="CheckFrequency" type="Enum">
+            <label>How often to check for updates</label>
+            <choices>
+                <choice name="EachRestart" />
+                <choice name="Daily" />
+                <choice name="Weekly" />
+                <choice name="Monthly" />
+            </choices>
+            <default>Weekly</default>
         </entry>
         <entry name="announceReleases" key="AnnounceReleases" type="Bool">
             <label>Look for new versions of the system</label>
@@ -40,46 +37,34 @@
             <default>false</default>
         </entry>
     </group>
-    <group name="Restart">
-        <entry name="insistence" key="Insistence" type="Enum">
-            <label>What to do about updates that wait for the user</label>
+    <group name="Forceful">
+        <entry name="restartCondition" key="RestartCondition" type="Enum">
+            <label>When to restart without being told to</label>
             <choices>
-                <choice name="Quiet" />
-                <choice name="Remind" />
-                <choice name="WhenAway" />
-                <choice name="Deadline" />
+                <choice name="WhenLocked" />
+                <choice name="WhenReady" />
             </choices>
-            <default>Remind</default>
+            <default>WhenLocked</default>
         </entry>
-        <entry name="awayMinutes" key="AwayMinutes" type="Int">
-            <label>Minutes without input after which the user counts as away</label>
+        <entry name="lockedMinutes" key="LockedMinutes" type="Int">
+            <label>Minutes that the session must have been locked</label>
             <default>30</default>
-            <min>5</min>
-            <max>480</max>
-        </entry>
-        <entry name="activeFromHour" key="ActiveFromHour" type="Int">
-            <label>Start of the hours without automatic restarts</label>
-            <default>8</default>
-            <min>0</min>
-            <max>23</max>
-        </entry>
-        <entry name="activeToHour" key="ActiveToHour" type="Int">
-            <label>End of the hours without automatic restarts</label>
-            <default>22</default>
-            <min>0</min>
-            <max>23</max>
-        </entry>
-        <entry name="deadlineDays" key="DeadlineDays" type="Int">
-            <label>Days that updates may wait before the computer restarts by itself</label>
-            <default>7</default>
             <min>1</min>
-            <max>60</max>
+            <max>1440</max>
         </entry>
-        <entry name="snoozes" key="Snoozes" type="Int">
-            <label>How often such a restart can be put off</label>
-            <default>3</default>
-            <min>0</min>
-            <max>20</max>
+        <entry name="readyAmount" key="ReadyAmount" type="Int">
+            <label>Minutes or hours that the updates must have been ready</label>
+            <default>4</default>
+            <min>1</min>
+            <max>999</max>
+        </entry>
+        <entry name="readyUnit" key="ReadyUnit" type="Enum">
+            <label>What readyAmount counts</label>
+            <choices>
+                <choice name="Minutes" />
+                <choice name="Hours" />
+            </choices>
+            <default>Hours</default>
         </entry>
     </group>
 </kcfg>

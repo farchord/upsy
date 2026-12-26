@@ -12,24 +12,23 @@ class SystemGuard : public RestartGuard
 {
     Q_OBJECT
 public:
-    /// The demo only watches whether the user is away.
+    /// The demo only watches whether the session is locked.
     explicit SystemGuard(bool demo, QObject *parent = nullptr);
-
-    void setAwayAfter(int milliseconds);
 
     /// Whether any program is installing or removing packages right now.
     static bool packagesAreChanging();
 
-    bool away() const override;
+    QDateTime lockedSince() const override;
     void ask() override;
+
+private Q_SLOTS:
+    void setLocked(bool locked);
 
 private:
     void done(const QString &reason);
 
     const bool m_demo;
-    int m_awayAfter = 0;
-    int m_timeout = 0;
-    bool m_away = false;
+    QDateTime m_lockedSince;
     int m_pending = 0;
     QString m_reason;
 };

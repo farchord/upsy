@@ -27,7 +27,6 @@ class UpdateClient : public QObject
     Q_PROPERTY(bool checking READ checking NOTIFY changed)
     Q_PROPERTY(bool scheduled READ scheduled NOTIFY changed)
     Q_PROPERTY(int progress READ progress NOTIFY changed)
-    Q_PROPERTY(bool logOutNeeded READ logOutNeeded NOTIFY changed)
     Q_PROPERTY(bool canInstallDuringRestart READ canInstallDuringRestart NOTIFY changed)
     Q_PROPERTY(QString failureReport READ failureReport NOTIFY changed)
     Q_PROPERTY(QString newVersion READ newVersion NOTIFY changed)
@@ -52,7 +51,6 @@ public:
     bool checking() const;
     bool scheduled() const;
     int progress() const;
-    bool logOutNeeded() const;
     bool canInstallDuringRestart() const;
     QString failureReport() const;
     QString newVersion() const;
@@ -73,18 +71,14 @@ public:
     Q_INVOKABLE void start();
     Q_INVOKABLE void check();
     Q_INVOKABLE void download();
-    Q_INVOKABLE void installNow();
     Q_INVOKABLE void cancelInstallAtNextRestart();
     Q_INVOKABLE void updateAndRestart();
     Q_INVOKABLE void updateAndPowerOff();
     Q_INVOKABLE void downloadUpgrade();
     Q_INVOKABLE void upgradeAndRestart();
     Q_INVOKABLE void cancelUpgrade();
-    Q_INVOKABLE void restart();
-    Q_INVOKABLE void logOut();
     Q_INVOKABLE void pause(int days);
     Q_INVOKABLE void resume();
-    Q_INVOKABLE void dismiss();
     Q_INVOKABLE void snooze();
     Q_INVOKABLE void runDemo(int index);
 

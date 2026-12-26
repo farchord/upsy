@@ -10,4 +10,4 @@
 
 To use other badges, copy the directory, change the files and pass it to CMake as `UPDATER_BADGE_DIR`:
 
-`up-to-date`, `updates-available`, `downloading`, `installing`, `restart-needed`, `apps-need-restart`, `paused`, `error`
+`up-to-date`, `updates-available`, `downloading`, `restart-needed`, `paused`, `error`

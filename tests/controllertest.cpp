@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "fakebackend.h"
-#include "restartpackages.h"
 #include "updatecontroller.h"
 
 #include <QSettings>
@@ -80,28 +79,105 @@ private Q_SLOTS:
         QCOMPARE(backend->calls, QStringList({u"status"_s, u"check"_s, u"stage"_s, u"schedule unattended"_s}));
     }
 
-    void waitsForTheUserInOtherModes()
+    void passiveOnlyTells()
     {
-        options.installMode = UpdateOptions::Smart;
-        options.restartPackages = QStringList{u"special"_s};
+        options.mode = UpdateOptions::Passive;
         controller->setOptions(options);
-        backend->available = {{u"vim"_s, u"2"_s, u"x86_64"_s, u"updates"_s, u"Upgrade"_s}};
+        backend->available = someUpdates;
         controller->start();
         QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::UpdatesAvailable);
-        QVERIFY(!backend->offline.scheduled);
-        // Something that needs a restart joins them.
-        backend->available.append(someUpdates);
-        controller->checkNow();
-        QTRY_VERIFY(!controller->busy() && controller->scheduled());
+        QCOMPARE(backend->calls, QStringList({u"status"_s, u"check"_s}));
 
-        options.installMode = UpdateOptions::RightAway;
+        // Every step is the user's.
+        controller->download();
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::RestartToInstall);
+        QVERIFY(!controller->scheduled());
+        QCOMPARE(backend->calls.last(), u"stage interactive"_s);
+        QSignalSpy ready(controller.get(), &UpdateController::readyToRestart);
+        controller->installAtNextRestart();
+        QTRY_COMPARE(ready.size(), 1);
+        QVERIFY(controller->scheduled());
+        controller->setOptions(options); // which changes nothing
+        QVERIFY(!controller->busy() && controller->scheduled());
+    }
+
+    void turnedOff()
+    {
+        options.enabled = false;
         controller->setOptions(options);
-        QTRY_VERIFY(!controller->busy() && !controller->scheduled());
-        QCOMPARE(controller->state(), UpdateController::UpdatesAvailable);
-        QVERIFY(!controller->skipsNextRestart());
-        options.installMode = UpdateOptions::OnRestart;
+        backend->available = someUpdates;
+        controller->start();
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::Disabled);
+        controller->checkNow();
+        controller->setOptions(options);
+        Q_EMIT backend->changedElsewhere();
+        QTRY_VERIFY(!controller->busy());
+        QCOMPARE(controller->state(), UpdateController::Disabled);
+        QCOMPARE(QSet(backend->calls.cbegin(), backend->calls.cend()), QSet{u"status"_s});
+
+        options.enabled = true;
         controller->setOptions(options);
         QTRY_VERIFY(!controller->busy() && controller->scheduled());
+    }
+
+    void turningOffCancelsTheInstall()
+    {
+        backend->available = someUpdates;
+        controller->start();
+        QTRY_VERIFY(!controller->busy() && controller->scheduled());
+        options.enabled = false;
+        controller->setOptions(options);
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::Disabled);
+        QVERIFY(!backend->offline.scheduled);
+        QVERIFY(controller->updates().isEmpty());
+
+        // Another program may still schedule something. That is shown, but not touched.
+        backend->offline.scheduled = true;
+        Q_EMIT backend->changedElsewhere();
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::RestartToInstall);
+        QVERIFY(backend->offline.scheduled);
+        backend->offline.scheduled = false;
+        Q_EMIT backend->changedElsewhere();
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::Disabled);
+    }
+
+    void turningOffWhileBusy_data()
+    {
+        QTest::addColumn<QString>("during");
+        QTest::newRow("check") << u"check"_s;
+        QTest::newRow("download") << u"stage"_s;
+        QTest::newRow("schedule") << u"schedule unattended"_s;
+    }
+
+    void turningOffWhileBusy()
+    {
+        QFETCH(QString, during);
+        controller.reset();
+        backend = std::make_unique<FakeBackend>(100);
+        controller = std::make_unique<UpdateController>(backend.get(), memory.get());
+        backend->available = someUpdates;
+        controller->start();
+        QTRY_COMPARE(backend->calls.last(), during);
+        QVERIFY(controller->busy());
+        options.enabled = false;
+        controller->setOptions(options);
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::Disabled);
+        QVERIFY(!backend->offline.scheduled);
+    }
+
+    void turningOffCancelsAnUpgrade()
+    {
+        allowUpgrades();
+        backend->offline.upgradeTo = u"46"_s;
+        controller->start();
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::RestartToUpgrade);
+        controller->upgradeAtNextRestart();
+        QTRY_VERIFY(!controller->busy() && controller->upgradeScheduled());
+        options.enabled = false;
+        controller->setOptions(options);
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::Disabled);
+        QVERIFY(!backend->offline.upgradeScheduled);
+        QVERIFY(!backend->calls.contains(u"check cached"_s));
     }
 
     void notThisTime()
@@ -188,20 +264,6 @@ private Q_SLOTS:
         backend->available[0].version = u"3"_s;
         controller->checkNow();
         QTRY_VERIFY(!controller->busy() && controller->scheduled());
-    }
-
-    void respectsManualDownload()
-    {
-        options.autoDownload = false;
-        controller->setOptions(options);
-        backend->available = someUpdates;
-        controller->start();
-        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::UpdatesAvailable);
-        controller->download();
-        QCOMPARE(controller->state(), UpdateController::Downloading);
-        QTRY_COMPARE(controller->state(), UpdateController::RestartToInstall);
-        QCOMPARE(backend->calls.last(2), QStringList({u"stage interactive"_s, u"schedule unattended"_s}));
-        QVERIFY(controller->scheduled());
     }
 
     void scheduleAndCancel()
@@ -369,12 +431,12 @@ private Q_SLOTS:
             QSettings old(file, QSettings::IniFormat);
             old.setValue("scheduledInBoot", u"an earlier boot"_s);
             old.setValue("stagedFingerprint", u"whatever was staged"_s);
-            old.setValue("securityOnly", true);
+            old.setValue("announcedRelease", u"46"_s);
         }
         UpdateMemory upgraded(file);
         QVERIFY(upgraded.scheduledInBoot().isEmpty());
         QVERIFY(upgraded.stagedFingerprint().isEmpty());
-        QVERIFY(upgraded.securityOnly());
+        QCOMPARE(upgraded.announcedRelease(), u"46"_s);
         upgraded.setScheduledInBoot(u"this boot"_s);
         QCOMPARE(UpdateMemory(file).scheduledInBoot(), u"this boot"_s);
     }
@@ -403,76 +465,6 @@ private Q_SLOTS:
         QCOMPARE(backend->calls.last(), u"check cached"_s);
     }
 
-    void installNow_data()
-    {
-        using Restart = PendingUpdate::Restart;
-        QTest::addColumn<QString>("name");
-        QTest::addColumn<Restart>("flag");
-        QTest::addColumn<QStringList>("outdated");
-        QTest::addColumn<UpdateController::State>("state");
-        QTest::addColumn<bool>("logOut");
-        QTest::addColumn<QStringList>("programs");
-
-        const QStringList none;
-        QTest::newRow("nothing") << u"vim"_s << Restart::Unknown << none << UpdateController::UpToDate << false << none;
-        QTest::newRow("listed") << u"kernel-core"_s << Restart::Unknown << none << UpdateController::RestartToFinish << false << none;
-        QTest::newRow("reboot flag") << u"vim"_s << Restart::System << none << UpdateController::RestartToFinish << false << none;
-        QTest::newRow("listed for the session") << u"plasma-workspace"_s << Restart::Unknown << none << UpdateController::AppsNeedRestart << true << none;
-        QTest::newRow("log out flag") << u"vim"_s << Restart::Session << none << UpdateController::AppsNeedRestart << true << none;
-        QTest::newRow("program flag") << u"vim"_s << Restart::Application << none << UpdateController::AppsNeedRestart << false << QStringList{u"vim"_s};
-        QTest::newRow("program found") << u"vim"_s << Restart::Unknown << QStringList{u"org.kde.kate"_s} << UpdateController::AppsNeedRestart << false
-                                       << QStringList{u"org.kde.kate"_s};
-        QTest::newRow("package manager") << u"dnf5"_s << Restart::Unknown << none << UpdateController::UpToDate << false << none;
-        QTest::newRow("a lesser flag than the list") << u"glibc"_s << Restart::Application << none << UpdateController::RestartToFinish << false
-                                                     << QStringList{u"glibc"_s};
-    }
-
-    void installNow()
-    {
-        QFETCH(QString, name);
-        QFETCH(PendingUpdate::Restart, flag);
-        QFETCH(QStringList, outdated);
-        QFETCH(UpdateController::State, state);
-        QFETCH(bool, logOut);
-        QFETCH(QStringList, programs);
-
-        options.installMode = UpdateOptions::RightAway;
-        controller->setOptions(options);
-        backend->available = {{name, u"2"_s, u"x86_64"_s, u"updates"_s, u"Upgrade"_s, flag}};
-        backend->outdated = outdated;
-        controller->start();
-        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::UpdatesAvailable);
-        QSignalSpy installed(controller.get(), &UpdateController::updatesInstalled);
-        controller->installNow();
-        QTRY_COMPARE(controller->state(), UpdateController::Installing);
-        QTRY_VERIFY(!controller->busy());
-        QCOMPARE(controller->state(), state);
-        QCOMPARE(controller->logOutNeeded(), logOut);
-        QCOMPARE(controller->programsToRestart(), programs);
-        QCOMPARE(installed.size(), state == UpdateController::UpToDate ? 1 : 0);
-        controller->dismissAppsNeedRestart();
-        QCOMPARE(controller->state(), state == UpdateController::RestartToFinish ? state : UpdateController::UpToDate);
-    }
-
-    void remembersNeededLogOut()
-    {
-        qputenv("XDG_SESSION_ID", "7");
-        options.installMode = UpdateOptions::RightAway;
-        controller->setOptions(options);
-        backend->available = {{u"ibus"_s, u"2"_s, u"x86_64"_s, u"updates"_s, u"Upgrade"_s, PendingUpdate::Restart::Session}};
-        controller->start();
-        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::UpdatesAvailable);
-        controller->installNow();
-        QTRY_VERIFY(!controller->busy() && controller->logOutNeeded());
-        restartProgram();
-        QTRY_VERIFY(!controller->busy());
-        QCOMPARE(controller->state(), UpdateController::AppsNeedRestart);
-        qputenv("XDG_SESSION_ID", "8");
-        restartProgram();
-        QTRY_VERIFY(!controller->busy());
-        QCOMPARE(controller->state(), UpdateController::UpToDate);
-    }
-
     void pauseStopsChecks()
     {
         memory->setPausedUntil(QDateTime::currentDateTime().addDays(1));
@@ -482,157 +474,6 @@ private Q_SLOTS:
         controller->resume();
         QTRY_COMPARE(controller->state(), UpdateController::UpToDate);
         QTRY_COMPARE(backend->calls.last(), u"check"_s);
-    }
-
-    void userMayPreferOffline()
-    {
-        options.installMode = UpdateOptions::RightAway;
-        controller->setOptions(options);
-        backend->available = someUpdates;
-        controller->start();
-        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::UpdatesAvailable);
-        controller->download();
-        QTRY_COMPARE(controller->state(), UpdateController::RestartToInstall);
-    }
-
-    void smart_data()
-    {
-        QTest::addColumn<QString>("name");
-        QTest::addColumn<QString>("action");
-        QTest::addColumn<QStringList>("extra");
-        QTest::addColumn<bool>("waits");
-
-        QTest::newRow("program") << u"firefox"_s << u"Upgrade"_s << QStringList() << false;
-        QTest::newRow("new dependency") << u"libreoffice-core"_s << u"Install"_s << QStringList() << false;
-        QTest::newRow("kernel") << u"kernel-core"_s << u"Install"_s << QStringList() << true;
-        QTest::newRow("glibc") << u"glibc"_s << u"Upgrade"_s << QStringList() << true;
-        QTest::newRow("graphics") << u"akmod-nvidia"_s << u"Upgrade"_s << QStringList() << true;
-        QTest::newRow("desktop") << u"plasma-workspace"_s << u"Upgrade"_s << QStringList() << true;
-        QTest::newRow("only looks similar") << u"python3-pam"_s << u"Upgrade"_s << QStringList() << false;
-        QTest::newRow("removal") << u"firefox"_s << u"Remove"_s << QStringList() << true;
-        QTest::newRow("unknown action") << u"firefox"_s << u"Something new"_s << QStringList() << true;
-        QTest::newRow("unknown name") << QString() << u"Upgrade"_s << QStringList() << true;
-        QTest::newRow("user's choice") << u"firefox"_s << u"Upgrade"_s << QStringList{u"fire*"_s} << true;
-        QTest::newRow("other choice") << u"firefox"_s << u"Upgrade"_s << QStringList{u"fire"_s, u" "_s} << false;
-    }
-
-    void smart()
-    {
-        QFETCH(QString, name);
-        QFETCH(QString, action);
-        QFETCH(QStringList, extra);
-        QFETCH(bool, waits);
-
-        options.installMode = UpdateOptions::Smart;
-        options.restartPackages = extra;
-        controller->setOptions(options);
-        backend->available = {{u"vim-minimal"_s, u"2"_s, u"x86_64"_s, u"updates"_s, u"Upgrade"_s}, {name, u"2"_s, u"x86_64"_s, u"updates"_s, action}};
-        controller->start();
-        QTRY_VERIFY(!controller->busy() && controller->updateCount() == 2);
-        QCOMPARE(controller->state(), waits ? UpdateController::RestartToInstall : UpdateController::UpdatesAvailable);
-        QCOMPARE(backend->calls.contains(u"stage"_s), waits);
-        QCOMPARE(controller->restartReason().isEmpty(), !waits);
-    }
-
-    void smartFollowsTheFlags()
-    {
-        using Restart = PendingUpdate::Restart;
-        auto reason = [](Restart flag) {
-            return RestartPackages::firstMatch({{u"vim"_s, {}, {}, {}, u"Upgrade"_s, flag}}, {}, {});
-        };
-        QCOMPARE(reason(Restart::System), u"vim"_s);
-        QCOMPARE(reason(Restart::Session), QString());
-        QCOMPARE(reason(Restart::Application), QString());
-        QCOMPARE(reason(Restart::Unknown), QString());
-    }
-
-    void smartReadsDnfConfiguration()
-    {
-        QDir root(dir->path());
-        QVERIFY(root.mkpath(u"etc"_s) && root.mkpath(u"usr"_s));
-        auto write = [&](const QString &name, const QByteArray &text) {
-            QFile file(root.filePath(name));
-            QVERIFY(file.open(QIODevice::WriteOnly));
-            file.write(text);
-        };
-        write(u"etc/a.conf"_s, "# comment\n\n  firefox  \n");
-        write(u"usr/a.conf"_s, "vim-minimal\n"); // hidden by the one above
-        write(u"usr/b.conf"_s, "docker-ce\n");
-        write(u"usr/c.txt"_s, "emacs\n");
-        const QStringList directories{root.filePath(u"etc"_s), root.filePath(u"usr"_s)};
-        auto match = [&](const QString &name) {
-            return RestartPackages::firstMatch({{name, {}, {}, {}, u"Upgrade"_s}}, {}, directories);
-        };
-        QCOMPARE(match(u"firefox"_s), u"firefox"_s);
-        QCOMPARE(match(u"docker-ce"_s), u"docker-ce"_s);
-        QCOMPARE(match(u"vim-minimal"_s), QString());
-        QCOMPARE(match(u"emacs"_s), QString());
-        QCOMPARE(match(u"comment"_s), QString());
-    }
-
-    void dailySecurityChecks()
-    {
-        const PendingUpdate other{u"vim"_s, u"2"_s, u"x86_64"_s, u"updates"_s, u"Upgrade"_s};
-        const QDateTime last = QDateTime::currentDateTime().addDays(-2);
-        memory->setLastChecked(last);
-        memory->setSecurityChecked(last);
-        memory->setSecurityOnly(true);
-        options.checkIntervalHours = 24 * 7;
-        controller->setOptions(options);
-        controller->start();
-        QTRY_VERIFY(!controller->busy());
-        backend->calls.clear();
-        backend->availableSecurity = someUpdates;
-        backend->available = someUpdates + QList<PendingUpdate>{other};
-        controller->setOptions(options); // looks at what is due
-        QTRY_COMPARE(controller->state(), UpdateController::RestartToInstall);
-        QCOMPARE(backend->calls, QStringList({u"check security"_s, u"stage"_s, u"schedule unattended"_s}));
-        QCOMPARE(controller->updateCount(), 1);
-        QCOMPARE(memory->lastChecked(), last);
-
-        // After a new login these are still the only ones, and not downloaded again.
-        backend->calls.clear();
-        restartProgram();
-        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::RestartToInstall);
-        QCOMPARE(backend->calls, QStringList({u"status"_s, u"check cached security"_s}));
-
-        // The user asks for everything.
-        controller->checkNow();
-        QTRY_VERIFY(!controller->busy() && controller->updateCount() == 2);
-        QCOMPARE(controller->state(), UpdateController::RestartToInstall);
-    }
-
-    void noSecurityChecksIfTurnedOff()
-    {
-        const QDateTime last = QDateTime::currentDateTime().addDays(-2);
-        memory->setLastChecked(last);
-        options.checkIntervalHours = 24 * 7;
-        options.dailySecurityChecks = false;
-        controller->setOptions(options);
-        controller->start();
-        QTRY_VERIFY(!controller->busy());
-        controller->setOptions(options);
-        QTest::qWait(30);
-        QCOMPARE(backend->calls, QStringList({u"status"_s, u"check cached"_s}));
-    }
-
-    void remembersNeededRestart()
-    {
-        options.installMode = UpdateOptions::RightAway;
-        controller->setOptions(options);
-        backend->available = someUpdates;
-        controller->start();
-        QTRY_COMPARE(controller->state(), UpdateController::UpdatesAvailable);
-        QTRY_VERIFY(!controller->busy());
-        controller->installNow();
-        QTRY_COMPARE(controller->state(), UpdateController::RestartToFinish);
-        restartProgram();
-        QTRY_VERIFY(!controller->busy() && controller->updatesKnown());
-        QCOMPARE(controller->state(), UpdateController::RestartToFinish);
-        memory->setRestartNeededInBoot(u"an earlier boot"_s);
-        restartProgram();
-        QTRY_VERIFY(!controller->busy() && controller->updatesKnown());
-        QCOMPARE(controller->state(), UpdateController::UpToDate);
     }
 
     void waitsForTheInterval()
@@ -647,7 +488,7 @@ private Q_SLOTS:
 
     void remembersUpdatesFromTheLastSession()
     {
-        options.autoDownload = false;
+        options.mode = UpdateOptions::Passive;
         controller->setOptions(options);
         backend->available = someUpdates;
         controller->start();
@@ -659,50 +500,85 @@ private Q_SLOTS:
 
     void appliesOptionsAtOnce()
     {
-        options.installMode = UpdateOptions::RightAway;
+        options.mode = UpdateOptions::Passive;
         controller->setOptions(options);
         QVERIFY(backend->calls.isEmpty()); // nothing happens before start()
         backend->available = someUpdates;
         controller->start();
         QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::UpdatesAvailable);
 
-        // Offline updates need a download, which then starts by itself.
-        options.installMode = UpdateOptions::OnRestart;
+        options.mode = UpdateOptions::Automatic;
         controller->setOptions(options);
         QCOMPARE(controller->state(), UpdateController::Downloading);
-        QTRY_COMPARE(controller->state(), UpdateController::RestartToInstall);
+        QTRY_VERIFY(!controller->busy() && controller->scheduled());
 
-        // Back again: the finished download is no reason to ask for a restart.
-        options.installMode = UpdateOptions::RightAway;
+        // Back again: only the user decides what a restart does.
+        options.mode = UpdateOptions::Passive;
         controller->setOptions(options);
-        QTRY_COMPARE(controller->state(), UpdateController::UpdatesAvailable);
-        options.installMode = UpdateOptions::OnRestart;
+        QTRY_VERIFY(!controller->busy() && !controller->scheduled());
+        QCOMPARE(controller->state(), UpdateController::RestartToInstall);
+        QVERIFY(!controller->skipsNextRestart());
+        options.mode = UpdateOptions::Forceful;
         controller->setOptions(options);
-        QTRY_COMPARE(controller->state(), UpdateController::RestartToInstall);
+        QTRY_VERIFY(!controller->busy() && controller->scheduled());
         QCOMPARE(backend->calls.count(u"stage"_s), 1);
     }
 
-    void scheduledUpdatesSurviveOptionChanges()
+    void checkFrequency_data()
     {
-        backend->available = someUpdates;
-        controller->start();
-        QTRY_COMPARE(controller->state(), UpdateController::RestartToInstall);
-        controller->installAtNextRestart();
-        QTRY_VERIFY(controller->scheduled());
-        options.installMode = UpdateOptions::RightAway;
-        controller->setOptions(options);
-        QCOMPARE(controller->state(), UpdateController::RestartToInstall);
-        QVERIFY(controller->scheduled());
+        QTest::addColumn<UpdateOptions::Frequency>("frequency");
+        QTest::addColumn<int>("days"); // since the last check
+        QTest::addColumn<bool>("sameBoot");
+        QTest::addColumn<bool>("due");
+        QTest::newRow("restarted") << UpdateOptions::EachRestart << 0 << false << true;
+        QTest::newRow("not restarted") << UpdateOptions::EachRestart << 60 << true << false;
+        QTest::newRow("same day") << UpdateOptions::Daily << 0 << false << false;
+        QTest::newRow("next day") << UpdateOptions::Daily << 1 << true << true;
+        QTest::newRow("same week") << UpdateOptions::Weekly << 6 << false << false;
+        QTest::newRow("next week") << UpdateOptions::Weekly << 7 << true << true;
+        QTest::newRow("same month") << UpdateOptions::Monthly << 27 << false << false;
+        QTest::newRow("next month") << UpdateOptions::Monthly << 31 << true << true;
     }
 
-    void shorterIntervalChecksAtOnce()
+    void checkFrequency()
     {
-        memory->setLastChecked(QDateTime::currentDateTime().addSecs(-2 * 3600));
+        QFETCH(UpdateOptions::Frequency, frequency);
+        QFETCH(int, days);
+        QFETCH(bool, sameBoot);
+        QFETCH(bool, due);
+        controller->start();
+        QTRY_VERIFY(!controller->busy()); // remembers this boot
+        QVERIFY(!memory->checkedInBoot().isEmpty());
+        if (!sameBoot) {
+            memory->setCheckedInBoot(u"an earlier boot"_s);
+        }
+        memory->setLastChecked(QDateTime::currentDateTime().addDays(-days).addSecs(-60));
+        options.checkFrequency = frequency;
+        backend->calls.clear();
+        restartProgram();
+        QTRY_VERIFY(!controller->busy());
+        QCOMPARE(backend->calls.last(), due ? u"check"_s : u"check cached"_s);
+        QCOMPARE(memory->lastChecked().secsTo(QDateTime::currentDateTime()) < 60, due);
+    }
+
+    void moreFrequentChecksStartAtOnce()
+    {
+        memory->setLastChecked(QDateTime::currentDateTime().addDays(-2));
         controller->start();
         QTRY_VERIFY(!controller->busy());
-        options.checkIntervalHours = 1;
+        QCOMPARE(backend->calls.last(), u"check cached"_s);
+        options.checkFrequency = UpdateOptions::Daily;
         controller->setOptions(options);
         QTRY_COMPARE(backend->calls.last(), u"check"_s);
+    }
+
+    void countsSecurityFixes()
+    {
+        backend->available = {{u"a"_s, {}, {}, {}, u"Upgrade"_s, {}, true}, {u"b"_s, {}, {}, {}, u"Upgrade"_s}, {u"c"_s, {}, {}, {}, u"Upgrade"_s, {}, true}};
+        controller->start();
+        QTRY_VERIFY(!controller->busy() && controller->updateCount() == 3);
+        QCOMPARE(controller->securityCount(), 2);
+        QVERIFY(controller->updates().first().toMap().value(u"security"_s).toBool());
     }
 
     void errors()
@@ -715,47 +591,6 @@ private Q_SLOTS:
         QCOMPARE(controller->errorText(), u"no network"_s);
         controller->checkNow();
         QTRY_COMPARE(controller->state(), UpdateController::UpToDate);
-    }
-
-    void explainsAFailedInstall()
-    {
-        options.installMode = UpdateOptions::RightAway;
-        controller->setOptions(options);
-        backend->available = {{u"glibc"_s, u"2"_s, u"x86_64"_s, u"updates"_s, u"Upgrade"_s}, {u"vim"_s, u"2"_s, u"x86_64"_s, u"updates"_s, u"Upgrade"_s}};
-        controller->start();
-        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::UpdatesAvailable);
-        backend->facts.installedKnown = true;
-        backend->facts.installed = {{u"glibc.x86_64"_s, {u"2"_s}}, {u"vim.x86_64"_s, {u"1"_s}}};
-        backend->facts.log = u"a line from the log"_s;
-        backend->failNext = u"scriptlet failed"_s;
-        controller->installNow();
-        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::Error);
-        QCOMPARE(backend->investigatedContext.task, FailureContext::Install);
-        QCOMPARE(backend->investigatedContext.attempted.size(), 2);
-        QVERIFY(controller->errorText().contains(u"scriptlet failed"_s));
-        QVERIFY(controller->errorText().contains(u"vim"_s));
-        QCOMPARE(controller->updateCount(), 1); // only what is still missing
-        const QString report = controller->failureReport();
-        QVERIFY(report.contains(u"scriptlet failed"_s));
-        QVERIFY(report.contains(u"a line from the log"_s));
-
-        // The package manager soon says that packages have changed. That must not hide the error.
-        backend->available.removeFirst();
-        Q_EMIT backend->changedElsewhere();
-        QTRY_VERIFY(!controller->busy());
-        QCOMPARE(controller->state(), UpdateController::Error);
-
-        // The report can still be read after another check, and a new login.
-        controller->checkNow();
-        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::RestartToFinish);
-        restartProgram();
-        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::RestartToFinish);
-        QCOMPARE(controller->failureReport(), report);
-
-        // Until an install works. What was installed at first still needs a restart.
-        controller->installNow();
-        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::RestartToFinish);
-        QVERIFY(controller->failureReport().isEmpty());
     }
 
     void explainsAFailedRestart()
@@ -776,13 +611,23 @@ private Q_SLOTS:
         QCOMPARE(backend->investigatedContext.attempted.size(), 2); // remembered from before the restart
         QVERIFY(controller->failureReport().contains(u"file conflict"_s));
         QVERIFY(controller->failureReport().contains(u"kernel"_s));
-        QCOMPARE(controller->updateCount(), 1);
+        QCOMPARE(controller->updateCount(), 1); // only what is still missing
+
+        // The package manager may say that packages have changed. That must not hide the error.
+        backend->available = someUpdates;
+        Q_EMIT backend->changedElsewhere();
+        QTRY_VERIFY(!controller->busy());
+        QCOMPARE(controller->state(), UpdateController::Error);
 
         // The package that failed is downloaded again, but not tried again by itself.
-        backend->available = someUpdates;
+        const QString report = controller->failureReport();
         controller->checkNow();
         QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::RestartToInstall);
         QVERIFY(!controller->scheduled());
+        // The report can still be read, also after a new login.
+        restartProgram();
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::RestartToInstall);
+        QCOMPARE(controller->failureReport(), report);
     }
 
     void unsupportedSystem()
@@ -837,7 +682,6 @@ private Q_SLOTS:
         controller->setOptions(options);
         controller->pause(1);
         controller->resume();
-        controller->installNow();
         controller->download();
         QVERIFY(!controller->busy());
         controller->checkNow();

@@ -8,7 +8,8 @@ QQC2.RadioButton {
     id: radio
 
     required property string setting
-    required property int value
+    required property var value
+    property bool applies: true
 
     checked: kcm.settings[setting] === value
     onToggled: kcm.settings[setting] = value
@@ -16,5 +17,6 @@ QQC2.RadioButton {
     KCM.SettingStateBinding {
         configObject: kcm.settings
         settingName: radio.setting
+        extraEnabledConditions: radio.applies
     }
 }

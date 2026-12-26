@@ -19,12 +19,13 @@ PlasmaExtras.Representation {
     required property bool showUpgrade
 
     signal reportRequested(show: bool)
+    signal settingsRequested()
     signal upgradeRequested(show: bool)
 
     readonly property bool canInstallOffline: client.state === "RestartToInstall"
     // Nothing to do and nothing to list: say so in the middle instead.
     readonly property bool resting: !showReport && !showUpgrade && (!client.available
-        || (!client.busy && list.count === 0 && (client.state === "UpToDate" || client.state === "Paused")))
+        || (!client.busy && list.count === 0 && (client.state === "UpToDate" || client.state === "Paused" || client.state === "Disabled")))
 
     // The updates whose description is open. Kept here because the list forgets rows that scroll away.
     property var openRows: ({})
@@ -108,16 +109,14 @@ PlasmaExtras.Representation {
                     Layout.fillWidth: true
                     text: {
                         const time = Math.floor(countdown.seconds / 60) + ":" + String(countdown.seconds % 60).padStart(2, "0");
-                        return view.client.state === "UpdatesAvailable"
-                            ? i18nc("@info %1 is minutes and seconds", "Installing by itself in %1.", time)
-                            : i18nc("@info %1 is minutes and seconds", "Restarting by itself in %1. Please save your work.", time);
+                        return i18nc("@info %1 is minutes and seconds", "Restarting by itself in %1. Please save your work.", time);
                     }
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                 }
                 PlasmaComponents.Button {
                     visible: view.client.snoozesLeft > 0
-                    text: i18ncp("@action:button", "Later (once more)", "Later (%1 times left)", view.client.snoozesLeft)
+                    text: i18nc("@action:button", "Postpone 1 Hour")
                     onClicked: view.client.snooze()
                 }
             }
@@ -184,13 +183,13 @@ PlasmaExtras.Representation {
                 PlasmaComponents.Button {
                     visible: view.canInstallOffline
                     icon.name: "system-reboot-update"
-                    text: i18nc("@action:button", "Update and Restart…")
+                    text: i18nc("@action:button", "Restart and Install…")
                     onClicked: view.client.updateAndRestart()
                 }
                 PlasmaComponents.Button {
                     visible: view.canInstallOffline
                     icon.name: "system-shutdown-update"
-                    text: i18nc("@action:button", "Update and Shut Down…")
+                    text: i18nc("@action:button", "Install and Shut Down…")
                     onClicked: view.client.updateAndPowerOff()
                 }
                 PlasmaComponents.Button {
@@ -199,33 +198,10 @@ PlasmaExtras.Representation {
                     onClicked: view.client.cancelInstallAtNextRestart()
                 }
                 PlasmaComponents.Button {
-                    visible: view.client.state === "RestartToFinish"
-                    icon.name: "system-reboot"
-                    text: i18nc("@action:button", "Restart…")
-                    onClicked: view.client.restart()
-                }
-                PlasmaComponents.Button {
                     visible: view.client.state === "UpdatesAvailable" && view.client.canInstallDuringRestart
                     icon.name: "download"
-                    text: i18nc("@action:button", "Download, Install on Restart")
+                    text: i18nc("@action:button", "Download")
                     onClicked: view.client.download()
-                }
-                PlasmaComponents.Button {
-                    visible: view.client.state === "UpdatesAvailable"
-                    icon.name: "run-install"
-                    text: i18nc("@action:button", "Install Now")
-                    onClicked: view.client.installNow()
-                }
-                PlasmaComponents.Button {
-                    visible: view.client.logOutNeeded
-                    icon.name: "system-log-out"
-                    text: i18nc("@action:button", "Log Out…")
-                    onClicked: view.client.logOut()
-                }
-                PlasmaComponents.Button {
-                    visible: view.client.state === "AppsNeedRestart"
-                    text: i18nc("@action:button", "Dismiss")
-                    onClicked: view.client.dismiss()
                 }
                 PlasmaComponents.Button {
                     visible: view.client.state === "Error" && view.client.failureReport.length > 0
@@ -459,16 +435,26 @@ PlasmaExtras.Representation {
         }
         PlasmaComponents.Button {
             Layout.alignment: Qt.AlignHCenter
-            icon.name: view.client.available && view.client.state !== "Paused" ? "view-refresh" : "media-playback-start"
+            icon.name: {
+                if (view.client.state === "Disabled") {
+                    return "configure";
+                }
+                return view.client.available && view.client.state !== "Paused" ? "view-refresh" : "media-playback-start";
+            }
             text: {
                 if (!view.client.available) {
                     return i18nc("@action:button", "Start");
+                }
+                if (view.client.state === "Disabled") {
+                    return i18nc("@action:button", "Open Settings");
                 }
                 return view.client.state === "Paused" ? i18nc("@action:button", "Resume Updates") : i18nc("@action:button", "Check for Updates");
             }
             onClicked: {
                 if (!view.client.available) {
                     view.client.start();
+                } else if (view.client.state === "Disabled") {
+                    view.settingsRequested();
                 } else if (view.client.state === "Paused") {
                     view.client.resume();
                 } else {

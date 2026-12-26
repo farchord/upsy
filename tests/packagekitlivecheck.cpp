@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Usage: packagekitlivecheck status|check|stage|poweroff|reboot|unschedule|install|programs|watch|explain|abilities [security]
+// Usage: packagekitlivecheck status|check|stage|poweroff|reboot|unschedule|watch|explain|abilities
 //        packagekitlivecheck upgrade <version>, or upgrade-reboot|upgrade-cancel|repositories
 // Runs one operation of PackageKitBackend, after a check if it needs one, and
 // prints every signal it sends. "watch" waits for changes by other programs.
@@ -18,7 +18,6 @@ int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
     const QString operation = app.arguments().value(1);
-    const auto scope = app.arguments().value(2) == "security"_L1 ? UpdateBackend::Scope::Security : UpdateBackend::Scope::Everything;
     QTextStream out(stdout);
     PackageKitBackend backend;
     SystemAbilities abilities;
@@ -45,13 +44,11 @@ int main(int argc, char **argv)
     QObject::connect(&backend, &UpdateBackend::checked, &app, [&](const QList<PendingUpdate> &updates, bool staged) {
         found = updates;
         for (const PendingUpdate &u : updates) {
-            out << "  " << u.action << ' ' << u.name << ' ' << u.version << ' ' << u.repository << " restart=" << int(u.restart) << " \"" << u.description << '"' << Qt::endl;
+            out << "  " << u.action << ' ' << u.name << ' ' << u.version << ' ' << u.repository << (u.security ? " security" : "") << " \"" << u.description << '"' << Qt::endl;
         }
         out << "checked " << updates.size() << " staged=" << staged << Qt::endl;
         if (operation == "stage"_L1) {
             backend.stage(false);
-        } else if (operation == "install"_L1) {
-            backend.installNow(false);
         } else if (operation == "explain"_L1) {
             backend.queryOfflineStatus();
         } else {
@@ -79,15 +76,6 @@ int main(int argc, char **argv)
     QObject::connect(&backend, &UpdateBackend::repositories, &app, [&](const QStringList &names) {
         finish(u"repositories: "_s + names.join(u" | "_s));
     });
-    QObject::connect(&backend, &UpdateBackend::installStarted, &app, [&] {
-        out << "install started" << Qt::endl;
-    });
-    QObject::connect(&backend, &UpdateBackend::installed, &app, [&] {
-        finish(u"installed"_s);
-    });
-    QObject::connect(&backend, &UpdateBackend::outdatedPrograms, &app, [&](const QStringList &names) {
-        finish(u"programs "_s + names.join(u','));
-    });
     QObject::connect(&backend, &UpdateBackend::changedElsewhere, &app, [&] {
         out << "changed elsewhere" << Qt::endl;
     });
@@ -97,10 +85,7 @@ int main(int argc, char **argv)
     QObject::connect(&backend, &UpdateBackend::failed, &app, [&](const QString &text) {
         out << "FAILED " << text << Qt::endl;
         message = text;
-        if (operation == "install"_L1) {
-            context.task = FailureContext::Install;
-            context.attempted = found;
-        } else if (operation == "stage"_L1) {
+        if (operation == "stage"_L1) {
             context.task = FailureContext::Download;
         } else if (operation == "upgrade"_L1) {
             context.task = FailureContext::DownloadUpgrade;
@@ -118,22 +103,20 @@ int main(int argc, char **argv)
             if (operation == "status"_L1) {
                 backend.queryOfflineStatus();
             } else if (operation == "check"_L1) {
-                backend.check(true, scope);
-            } else if (operation == "stage"_L1 || operation == "install"_L1 || operation == "explain"_L1) {
-                backend.check(false, scope);
+                backend.check(true);
+            } else if (operation == "stage"_L1 || operation == "explain"_L1) {
+                backend.check(false);
             } else if (operation == "poweroff"_L1) {
                 backend.schedule(UpdateBackend::AfterInstall::PowerOff, false);
             } else if (operation == "reboot"_L1) {
                 backend.schedule(UpdateBackend::AfterInstall::Restart, false);
             } else if (operation == "unschedule"_L1) {
                 backend.unschedule(false);
-            } else if (operation == "programs"_L1) {
-                backend.findOutdatedPrograms();
             } else if (operation == "abilities"_L1) {
                 auto reader = new AbilitiesReader(&app);
                 QObject::connect(reader, &AbilitiesReader::finished, &app, [&](const SystemAbilities &a) {
-                    finish(u"backend=%1 problem=%2 smart=%3 duringRestart=%4 singleRestart=%5 upgrade=%6"_s
-                               .arg(a.backend).arg(int(a.problem)).arg(a.smart()).arg(a.installDuringRestart).arg(a.singleRestart).arg(a.systemUpgrade));
+                    finish(u"backend=%1 problem=%2 duringRestart=%3 singleRestart=%4 upgrade=%5"_s
+                               .arg(a.backend).arg(int(a.problem)).arg(a.installDuringRestart).arg(a.singleRestart).arg(a.systemUpgrade));
                 });
                 reader->read();
             } else if (operation == "upgrade"_L1) {

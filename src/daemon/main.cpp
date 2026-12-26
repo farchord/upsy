@@ -34,40 +34,35 @@ namespace
 UpdateOptions options(const UpdaterSettings &settings)
 {
     UpdateOptions options;
-    switch (settings.installMode()) {
-    case UpdaterSettings::OnRestart:
-        options.installMode = UpdateOptions::OnRestart;
+    options.enabled = settings.enabled();
+    switch (settings.mode()) {
+    case UpdaterSettings::Passive:
+        options.mode = UpdateOptions::Passive;
         break;
-    case UpdaterSettings::Smart:
-        options.installMode = UpdateOptions::Smart;
+    case UpdaterSettings::Automatic:
+        options.mode = UpdateOptions::Automatic;
         break;
-    case UpdaterSettings::RightAway:
-        options.installMode = UpdateOptions::RightAway;
-        break;
-    }
-    switch (settings.insistence()) {
-    case UpdaterSettings::Quiet:
-        options.insistence = UpdateOptions::Quiet;
-        break;
-    case UpdaterSettings::Remind:
-        options.insistence = UpdateOptions::Remind;
-        break;
-    case UpdaterSettings::WhenAway:
-        options.insistence = UpdateOptions::WhenAway;
-        break;
-    case UpdaterSettings::Deadline:
-        options.insistence = UpdateOptions::Deadline;
+    case UpdaterSettings::Forceful:
+        options.mode = UpdateOptions::Forceful;
         break;
     }
-    options.restartPackages = settings.restartPackages();
-    options.checkIntervalHours = settings.checkIntervalHours();
-    options.dailySecurityChecks = settings.dailySecurityChecks();
-    options.autoDownload = settings.autoDownload();
-    options.awayMinutes = settings.awayMinutes();
-    options.activeFromHour = settings.activeFromHour();
-    options.activeToHour = settings.activeToHour();
-    options.deadlineDays = settings.deadlineDays();
-    options.snoozes = settings.snoozes();
+    switch (settings.checkFrequency()) {
+    case UpdaterSettings::EachRestart:
+        options.checkFrequency = UpdateOptions::EachRestart;
+        break;
+    case UpdaterSettings::Daily:
+        options.checkFrequency = UpdateOptions::Daily;
+        break;
+    case UpdaterSettings::Weekly:
+        options.checkFrequency = UpdateOptions::Weekly;
+        break;
+    case UpdaterSettings::Monthly:
+        options.checkFrequency = UpdateOptions::Monthly;
+        break;
+    }
+    options.condition = settings.restartCondition() == UpdaterSettings::WhenReady ? UpdateOptions::WhenReady : UpdateOptions::WhenLocked;
+    options.lockedMinutes = settings.lockedMinutes();
+    options.readyMinutes = settings.readyAmount() * (settings.readyUnit() == UpdaterSettings::Hours ? 60 : 1);
     return options;
 }
 
@@ -113,7 +108,6 @@ int run(int argc, char **argv, QString *startNext)
     RestartPolicy policy(&controller, &memory, &guard, demo ? Demo::timing() : RestartPolicy::Timing());
     auto applyOptions = [&] {
         const UpdateOptions chosen = demo ? pretend->adjusted(options(settings)) : system.abilities().limited(options(settings));
-        guard.setAwayAfter(demo ? Demo::awayAfter() : chosen.awayMinutes * 60 * 1000);
         controller.setOptions(chosen);
         policy.setOptions(chosen);
     };
@@ -124,7 +118,7 @@ int run(int argc, char **argv, QString *startNext)
     QObject::connect(watcher.data(), &KConfigWatcher::configChanged, &app, [&] {
         settings.load();
         applyOptions();
-        finder.setEnabled(settings.announceReleases());
+        finder.setEnabled(settings.enabled() && settings.announceReleases());
     });
 
     StatePresenter presenter(&controller, &policy);
@@ -149,14 +143,6 @@ int run(int argc, char **argv, QString *startNext)
             restarter.promptRestart();
         }
     });
-    service.setLogOutFunction([&] {
-        if (demo) {
-            notifier.pretendLogOut();
-            controller.dismissAppsNeedRestart();
-        } else {
-            restarter.promptLogOut();
-        }
-    });
     service.setReleaseFinder(&finder);
     QObject::connect(&finder, &ReleaseFinder::changed, &notifier, [&] {
         notifier.announceRelease(finder, &memory);
@@ -167,7 +153,7 @@ int run(int argc, char **argv, QString *startNext)
             applyOptions();
             // Forget what the last scene has found.
             finder.setEnabled(false);
-            finder.setEnabled(settings.announceReleases());
+            finder.setEnabled(settings.enabled() && settings.announceReleases());
         });
     }
 
@@ -178,9 +164,7 @@ int run(int argc, char **argv, QString *startNext)
         return 0;
     }
     QObject::connect(&notifier, &Notifier::showRequested, &service, &UpdateService::ShowRequested);
-    QObject::connect(&notifier, &Notifier::proceedRequested, &service, [&service] {
-        service.proceed(false);
-    });
+    QObject::connect(&notifier, &Notifier::proceedRequested, &service, &UpdateService::proceed);
 
     // After an update of this program, continue as the new version. Two looks in
     // a row, to give the package manager time to finish.
@@ -198,7 +182,7 @@ int run(int argc, char **argv, QString *startNext)
         replacedTimer.start(30s);
     }
 
-    finder.setEnabled(settings.announceReleases());
+    finder.setEnabled(settings.enabled() && settings.announceReleases());
     if (demo) {
         SystemAbilities everything;
         everything.systemUpgrade = true;

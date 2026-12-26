@@ -8,6 +8,7 @@
 
 #include <QElapsedTimer>
 #include <QHash>
+#include <QSet>
 #include <QTimer>
 #include <QVariantMap>
 
@@ -31,16 +32,14 @@ public:
 
     void queryOfflineStatus() override;
     void forgetLastInstall() override;
-    void check(bool refresh, Scope scope, bool mayCancel = false) override;
+    void check(bool refresh, bool mayCancel = false) override;
     void stage(bool interactive) override;
     void schedule(AfterInstall after, bool interactive) override;
     void unschedule(bool interactive) override;
-    void installNow(bool interactive) override;
     void prepareUpgrade(const QString &version) override;
     void scheduleUpgrade() override;
     void cancelUpgrade(bool interactive) override;
     void findRepositories() override;
-    void findOutdatedPrograms() override;
     void investigate(const FailureContext &context) override;
 
 private Q_SLOTS:
@@ -64,7 +63,7 @@ private:
     void readPrepared(std::function<void(const QStringList &)> done);
     void readUpgradeTraces(std::function<void(bool)> done);
     void failWaitingUpgrade();
-    void findUpdates(Scope scope, std::function<void(const QStringList &)> done);
+    void findUpdates(std::function<void(const QStringList &)> done);
     void describe(std::function<void(const QList<PendingUpdate> &)> done);
     void addDescriptions(const QStringList &ids, const QList<PendingUpdate> &updates, std::function<void(const QList<PendingUpdate> &)> done);
     void confirmWanted(std::function<void()> done);
@@ -75,6 +74,7 @@ private:
     void readLogs(const FailureContext &context, std::function<void(const QString &log, const QString &command, const QString &otherErrors)> done);
 
     QStringList m_wanted; // package IDs that the last check found, without what they pull in
+    QSet<QString> m_security; // those of the updates that are security fixes
     SystemAbilities m_abilities;
     QString m_errorCode; // of the last failure, if PackageKit gave one
     QTimer m_lookAgain;

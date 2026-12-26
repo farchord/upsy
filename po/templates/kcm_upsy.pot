@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Upsy\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 00:59+0000\n"
+"POT-Creation-Date: 2026-12-26 15:53+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,92 +18,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: src/kcm/ui/Advanced.qml:15
-msgctxt "@title:window"
-msgid "Advanced"
-msgstr ""
-
-#: src/kcm/ui/Advanced.qml:28
-msgctxt "@label:textbox"
-msgid "Smart mode also waits for a restart with:"
-msgstr ""
-
-#: src/kcm/ui/Advanced.qml:31
-msgctxt "@info:placeholder"
-msgid "For example: libreoffice*, docker-ce"
-msgstr ""
-
-#: src/kcm/ui/Advanced.qml:45
-msgctxt "@info"
-msgid ""
-"The kernel, graphics drivers, Plasma and other system packages always wait."
-msgstr ""
-
-#: src/kcm/ui/Advanced.qml:57
-msgctxt "@label"
-msgid "Security updates:"
-msgstr ""
-
-#: src/kcm/ui/Advanced.qml:58
-msgctxt "@option:check"
-msgid "Check for them every day"
-msgstr ""
-
-#: src/kcm/ui/Advanced.qml:63
-msgctxt "@label"
-msgid "New versions of the system:"
-msgstr ""
-
-#: src/kcm/ui/Advanced.qml:64
-msgctxt "@option:check"
-msgid "Tell me when one is out"
-msgstr ""
-
-#: src/kcm/ui/Advanced.qml:73
-msgctxt "@label:spinbox"
-msgid "I am away after:"
-msgstr ""
-
-#: src/kcm/ui/Advanced.qml:79
-msgctxt "@item:valuesuffix"
-msgid "%1 minute"
-msgid_plural "%1 minutes"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/kcm/ui/Advanced.qml:83
-msgctxt "@label:spinbox"
-msgid "Never restart by itself between:"
-msgstr ""
-
-#: src/kcm/ui/Advanced.qml:91
-msgctxt "@label between … and …"
-msgid "and"
-msgstr ""
-
-#: src/kcm/ui/Advanced.qml:98
-msgctxt "@label:spinbox"
-msgid "Put off a deadline up to:"
-msgstr ""
-
-#: src/kcm/ui/Advanced.qml:103
-msgctxt "@item:valuesuffix"
-msgid "%1 time"
-msgid_plural "%1 times"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/kcm/ui/Advanced.qml:112
-msgctxt "@label"
-msgid "Experimental:"
-msgstr ""
-
-#: src/kcm/ui/Advanced.qml:113
-msgctxt "@option:check"
-msgid "Install with one restart instead of two"
-msgstr ""
-
-#: src/kcm/ui/main.qml:22
+#: src/kcm/ui/main.qml:20
 msgctxt "@info"
 msgid ""
 "Discover is also set to update automatically. It can then schedule updates "
@@ -111,132 +26,192 @@ msgid ""
 "manually to avoid that."
 msgstr ""
 
-#: src/kcm/ui/main.qml:23
+#: src/kcm/ui/main.qml:21
 msgctxt "@info"
 msgid ""
 "Discover will also notify you about updates. To avoid hearing about them "
 "twice, set its notification frequency to Never."
 msgstr ""
 
-#: src/kcm/ui/main.qml:26
+#: src/kcm/ui/main.qml:24
 msgctxt "@action:button"
 msgid "Open Discover's Settings"
 msgstr ""
 
-#: src/kcm/ui/main.qml:36 src/kcm/ui/main.qml:54
-msgctxt "@label"
-msgid "Install updates:"
+#: src/kcm/ui/main.qml:81
+msgctxt "@option:check"
+msgid "Enabled"
 msgstr ""
 
-#: src/kcm/ui/main.qml:38
-msgctxt "@option:radio Install updates:"
-msgid "During a restart"
+#: src/kcm/ui/main.qml:86
+msgctxt "@info %1 is the name of the program"
+msgid "Let %1 look after system updates."
 msgstr ""
 
-#: src/kcm/ui/main.qml:47
-msgctxt "@option:radio Install updates:"
-msgid "Smart: during a restart only if system packages change"
+#: src/kcm/ui/main.qml:107
+msgctxt "@title:group %1 is the name of the program"
+msgid "How should %1 behave?"
 msgstr ""
 
-#: src/kcm/ui/main.qml:56
-msgctxt "@option:radio Install updates:"
-msgid "While the computer is running"
+#: src/kcm/ui/main.qml:111
+msgctxt "@info %1 is the name of the program"
+msgid ""
+"This system cannot install updates during a restart, so %1 can only tell you "
+"about them."
 msgstr ""
 
-#: src/kcm/ui/main.qml:65
+#: src/kcm/ui/main.qml:114
+msgctxt "@option:radio How should the program behave?"
+msgid "Passive"
+msgstr ""
+
+#: src/kcm/ui/main.qml:115
 msgctxt "@info"
 msgid ""
-"The package manager of this system does not say which updates need a "
-"restart, so there is no choice that depends on it."
+"Only notifies you. You choose when to download, and when to restart and "
+"install."
 msgstr ""
 
-#: src/kcm/ui/main.qml:66
-msgctxt "@info"
-msgid "This system cannot install updates during a restart."
+#: src/kcm/ui/main.qml:122
+msgctxt "@option:radio How should the program behave?"
+msgid "Automatic (default)"
 msgstr ""
 
-#: src/kcm/ui/main.qml:80
-msgctxt "@label"
-msgid "When updates wait for me:"
-msgstr ""
-
-#: src/kcm/ui/main.qml:82
-msgctxt "@option:radio When updates wait for me:"
-msgid "Only show it in the system tray"
-msgstr ""
-
-#: src/kcm/ui/main.qml:88
-msgctxt "@option:radio When updates wait for me:"
-msgid "Remind me, more often as time passes"
-msgstr ""
-
-#: src/kcm/ui/main.qml:94
-msgctxt "@option:radio When updates wait for me:"
-msgid "Also update and restart while I am away"
-msgstr ""
-
-#: src/kcm/ui/main.qml:103
-msgctxt "@option:radio When updates wait for me: … N days"
-msgid "Also update and restart after"
-msgstr ""
-
-#: src/kcm/ui/main.qml:112
-msgctxt "@item:valuesuffix"
-msgid "%1 day"
-msgid_plural "%1 days"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/kcm/ui/main.qml:121
+#: src/kcm/ui/main.qml:123
 msgctxt "@info"
 msgid ""
-"Work that is not saved can be lost when the computer restarts by itself. "
-"There is always a countdown first."
+"Downloads updates by itself and tells you when they are ready. They install "
+"the next time you restart."
 msgstr ""
 
-#: src/kcm/ui/main.qml:135
-msgctxt "@label"
+#: src/kcm/ui/main.qml:131
+msgctxt "@option:radio How should the program behave?"
+msgid "Forceful"
+msgstr ""
+
+#: src/kcm/ui/main.qml:132
+msgctxt "@info"
+msgid ""
+"Like Automatic, but also restarts the computer by itself, after a 5-minute "
+"countdown. Unsaved work can be lost."
+msgstr ""
+
+#: src/kcm/ui/main.qml:145
+msgctxt "@action:button"
+msgid "Additional Settings…"
+msgstr ""
+
+#: src/kcm/ui/main.qml:159
+msgctxt "@title:group"
+msgid "Passive mode"
+msgstr ""
+
+#: src/kcm/ui/main.qml:161
+msgctxt "@title:group"
+msgid "Forceful mode"
+msgstr ""
+
+#: src/kcm/ui/main.qml:163
+msgctxt "@title:group"
+msgid "Automatic mode"
+msgstr ""
+
+#: src/kcm/ui/main.qml:171
+msgctxt "@label:listbox"
 msgid "Check for updates:"
 msgstr ""
 
-#: src/kcm/ui/main.qml:137
-msgctxt "@item:inlistbox"
+#: src/kcm/ui/main.qml:176
+msgctxt "@item:inlistbox Check for updates:"
+msgid "Upon each reboot"
+msgstr ""
+
+#: src/kcm/ui/main.qml:177
+msgctxt "@item:inlistbox Check for updates:"
 msgid "Daily"
 msgstr ""
 
-#: src/kcm/ui/main.qml:138
-msgctxt "@item:inlistbox"
+#: src/kcm/ui/main.qml:178
+msgctxt "@item:inlistbox Check for updates:"
 msgid "Weekly"
 msgstr ""
 
-#: src/kcm/ui/main.qml:139
-msgctxt "@item:inlistbox"
+#: src/kcm/ui/main.qml:179
+msgctxt "@item:inlistbox Check for updates:"
 msgid "Monthly"
 msgstr ""
 
-#: src/kcm/ui/main.qml:140
-msgctxt "@item:inlistbox"
-msgid "Custom"
+#: src/kcm/ui/main.qml:191
+msgctxt "@label"
+msgid "When an update is ready, restart automatically:"
 msgstr ""
 
-#: src/kcm/ui/main.qml:160
-msgctxt "@label:spinbox Every … hours"
-msgid "Every"
+#: src/kcm/ui/main.qml:198
+msgctxt "@option:radio … N minutes"
+msgid "When the session has been locked for"
 msgstr ""
 
-#: src/kcm/ui/main.qml:174
-msgctxt "@label Every … hours"
+#: src/kcm/ui/main.qml:207
+msgctxt "@item:valuesuffix"
+msgid "%1 minute"
+msgid_plural "%1 minutes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/kcm/ui/main.qml:216
+msgctxt "@option:radio … N minutes or hours"
+msgid "After the update has been ready for"
+msgstr ""
+
+#: src/kcm/ui/main.qml:230
+msgctxt "@item:inlistbox ready for N …"
+msgid "minutes"
+msgstr ""
+
+#: src/kcm/ui/main.qml:231
+msgctxt "@item:inlistbox ready for N …"
 msgid "hours"
 msgstr ""
 
-#: src/kcm/ui/main.qml:179
-msgctxt "@option:check"
-msgid "Download without asking"
+#: src/kcm/ui/main.qml:236
+msgctxt "@info"
+msgid ""
+"You can postpone the countdown by an hour, up to three times. It starts over "
+"if you unlock the screen meanwhile."
 msgstr ""
 
-#: src/kcm/ui/main.qml:192
-msgctxt "@action:button"
-msgid "Advanced…"
+#: src/kcm/ui/main.qml:240
+msgctxt "@option:check"
+msgid "Tell me when a new version of the system is out"
+msgstr ""
+
+#: src/kcm/ui/main.qml:255
+msgctxt "@title:group"
+msgid "How should updates be installed?"
+msgstr ""
+
+#: src/kcm/ui/main.qml:259
+msgctxt "@option:radio How should updates be installed?"
+msgid "Two reboots"
+msgstr ""
+
+#: src/kcm/ui/main.qml:260
+msgctxt "@info"
+msgid ""
+"The standard way. Restarts, installs the updates, then restarts into the "
+"updated system."
+msgstr ""
+
+#: src/kcm/ui/main.qml:267
+msgctxt "@option:radio How should updates be installed?"
+msgid "One reboot (experimental)"
+msgstr ""
+
+#: src/kcm/ui/main.qml:268
+msgctxt "@info %1 is the name of the program"
+msgid ""
+"Saves one restart when you use %1's own button. Other restarts still take "
+"two."
 msgstr ""
 
 #: src/kcm/kcm_upsy.json.in

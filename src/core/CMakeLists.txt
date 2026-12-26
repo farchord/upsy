@@ -6,11 +6,9 @@ add_library(updatecore STATIC
     descriptiontext.cpp descriptiontext.h
     failurereport.cpp failurereport.h
     fakebackend.cpp fakebackend.h
-    outdatedprograms.cpp outdatedprograms.h
     packagekitbackend.cpp packagekitbackend.h
     releasefinder.cpp releasefinder.h
     restartguard.h
-    restartpackages.cpp restartpackages.h
     restartpolicy.cpp restartpolicy.h
     systemabilities.cpp systemabilities.h
     systemlog.cpp systemlog.h

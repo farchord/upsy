@@ -2,7 +2,6 @@
 #include "updatecontroller.h"
 
 #include "failurereport.h"
-#include "restartpackages.h"
 
 #include <AppStreamQt/utils.h>
 
@@ -35,9 +34,7 @@ UpdateController::UpdateController(UpdateBackend *backend, UpdateMemory *memory,
 
     connect(backend, &UpdateBackend::offlineStatus, this, &UpdateController::onOfflineStatus);
     connect(backend, &UpdateBackend::checked, this, &UpdateController::onChecked);
-    connect(backend, &UpdateBackend::outdatedPrograms, this, &UpdateController::onOutdatedPrograms);
     connect(backend, &UpdateBackend::failed, this, &UpdateController::onFailed);
-    connect(backend, &UpdateBackend::installed, this, &UpdateController::onInstalled);
     connect(backend, &UpdateBackend::changedElsewhere, this, &UpdateController::onChangedElsewhere);
     connect(backend, &UpdateBackend::investigated, this, &UpdateController::onInvestigated);
     connect(backend, &UpdateBackend::progress, this, &UpdateController::setProgress);
@@ -58,17 +55,21 @@ UpdateController::UpdateController(UpdateBackend *backend, UpdateMemory *memory,
         if (std::exchange(m_operation, Operation::None) == Operation::ScheduleUpgrade) {
             m_offline.upgradeScheduled = true;
             m_memory->setUpgrade(bootId(), m_offline.upgradeTo);
-            rest();
-            Q_EMIT readyToRestart(false);
+            settle();
+            if (!busy()) {
+                Q_EMIT readyToRestart(false);
+            }
             return;
         }
         m_offline.scheduled = true;
         m_memory->setScheduledInBoot(bootId());
-        m_memory->setMayReschedule(m_options.autoDownload && waitsForRestart());
-        rest();
-        if (!m_automatic) {
-            Q_EMIT readyToRestart(m_powerOff);
+        m_memory->setMayReschedule(m_automatic || m_options.mode != UpdateOptions::Passive);
+        if (m_automatic || !m_options.enabled) {
+            settle(m_keepError); // the options may have changed meanwhile
+            return;
         }
+        rest();
+        Q_EMIT readyToRestart(m_powerOff);
     });
     connect(backend, &UpdateBackend::unscheduled, this, [this] {
         m_operation = Operation::None;
@@ -79,25 +80,25 @@ UpdateController::UpdateController(UpdateBackend *backend, UpdateMemory *memory,
         }
         settle();
     });
-    connect(backend, &UpdateBackend::installStarted, this, [this] {
-        setProgress(0);
-        setState(Installing);
-    });
 }
 
 void UpdateController::setOptions(const UpdateOptions &options)
 {
+    const bool wasEnabled = m_options.enabled;
     m_options = options;
     m_scheduleRefused = false;
-    judgeUpdates();
     if (busy() || !m_timer.isActive()) {
         return; // looked at again when the running operation ends
+    }
+    if (options.enabled && !wasEnabled) {
+        start();
+        return;
     }
     if (shouldDownload()) {
         startStage(false);
         return;
     }
-    if (m_state == UpdatesAvailable || m_state == RestartToInstall) {
+    if (m_state == UpdatesAvailable || m_state == RestartToInstall || !options.enabled) {
         settle();
     }
     checkIfDue();
@@ -142,12 +143,7 @@ void UpdateController::start()
     }
     m_timer.start();
     m_known = false;
-    m_stagedByUser = false;
     m_scheduleRefused = false;
-    m_leftovers = {};
-    // After logging out and in, the system is still the one that needs a restart.
-    m_leftovers.system = !bootId().isEmpty() && m_memory->restartNeededInBoot() == bootId();
-    m_leftovers.session = !sessionId().isEmpty() && m_memory->logOutNeededInSession() == sessionId();
     if (m_abilities.systemUpgrade) {
         m_backend->findRepositories();
     }
@@ -191,6 +187,11 @@ int UpdateController::updateCount() const
     return int(m_updates.size());
 }
 
+int UpdateController::securityCount() const
+{
+    return int(std::ranges::count(m_updates, true, &PendingUpdate::security));
+}
+
 QVariantList UpdateController::updates() const
 {
     const QList<PendingUpdate> &source = m_offline.upgradeTo.isEmpty() ? m_updates : m_upgradeChanges;
@@ -204,6 +205,7 @@ QVariantList UpdateController::updates() const
             {u"repository"_s, update.repository},
             {u"action"_s, update.action},
             {u"description"_s, update.description},
+            {u"security"_s, update.security},
         });
     }
     return list;
@@ -219,16 +221,6 @@ QString UpdateController::failureReport() const
     return m_report.isEmpty() ? m_memory->failureReport() : m_report;
 }
 
-bool UpdateController::logOutNeeded() const
-{
-    return m_leftovers.session;
-}
-
-QStringList UpdateController::programsToRestart() const
-{
-    return m_leftovers.programs;
-}
-
 QDateTime UpdateController::lastChecked() const
 {
     return m_memory->lastChecked();
@@ -237,25 +229,6 @@ QDateTime UpdateController::lastChecked() const
 QDateTime UpdateController::pausedUntil() const
 {
     return m_memory->pausedUntil();
-}
-
-bool UpdateController::waitsForRestart() const
-{
-    switch (m_options.installMode) {
-    case UpdateOptions::OnRestart:
-        return true;
-    case UpdateOptions::RightAway:
-        return false;
-    case UpdateOptions::Smart:
-        break;
-    }
-    // Without a list of updates there is nothing to judge, so play safe.
-    return m_updates.isEmpty() || !m_restartReason.isEmpty();
-}
-
-QString UpdateController::restartReason() const
-{
-    return m_restartReason;
 }
 
 bool UpdateController::skipsNextRestart() const
@@ -268,11 +241,6 @@ bool UpdateController::updatesKnown() const
     return m_known;
 }
 
-void UpdateController::judgeUpdates()
-{
-    m_restartReason = m_options.installMode == UpdateOptions::Smart ? RestartPackages::firstMatch(m_updates, m_options.restartPackages) : QString();
-}
-
 bool UpdateController::canUpgradeSystem() const
 {
     return m_abilities.systemUpgrade;
@@ -283,7 +251,7 @@ bool UpdateController::readyToUpgradeSystem() const
     if (busy() || !m_abilities.systemUpgrade || !m_updates.isEmpty() || !m_offline.upgradeTo.isEmpty()) {
         return false;
     }
-    return m_state == UpToDate || m_state == AppsNeedRestart || (m_state == Error && !m_offline.scheduled && !m_leftovers.system);
+    return m_state == UpToDate || (m_state == Error && !m_offline.scheduled);
 }
 
 QString UpdateController::upgradeVersion() const
@@ -306,8 +274,8 @@ void UpdateController::downloadUpgrade(const QString &version)
     if (!readyToUpgradeSystem() || version.isEmpty()) {
         return;
     }
-    // The last check may have been a while ago, or about security updates alone.
-    startCheck(true, true, UpdateBackend::Scope::Everything);
+    // The last check may have been a while ago, and ordinary updates come first.
+    startCheck(true, true);
     m_upgradeWanted = version;
 }
 
@@ -351,7 +319,7 @@ void UpdateController::onUpgradeCancelled()
     if (operation == Operation::ClearFailedUpgrade) {
         explainFailedUpgrade();
     } else {
-        startCheck(false, false, lastScope());
+        startCheck(false, false);
     }
 }
 
@@ -362,33 +330,23 @@ void UpdateController::explainFailedUpgrade()
 
 void UpdateController::checkNow()
 {
+    if (!m_options.enabled) {
+        return;
+    }
     if (!busy() && !m_offline.upgradeTo.isEmpty()) {
         // Looking for updates would find those for the new version.
         begin(Operation::Recheck);
         m_backend->queryOfflineStatus();
     } else if (!busy() && m_abilities.problem == SystemAbilities::None) {
-        startCheck(true, true, UpdateBackend::Scope::Everything);
+        startCheck(true, true);
     }
 }
 
 void UpdateController::download()
 {
     if (!busy() && !m_updates.isEmpty() && m_abilities.installDuringRestart) {
-        m_stagedByUser = true;
         startStage(true);
     }
-}
-
-void UpdateController::installNow(bool unattended)
-{
-    if (busy() || m_updates.isEmpty()) {
-        return;
-    }
-    m_byUser = !unattended;
-    begin(Operation::Install);
-    setProgress(0);
-    setState(Downloading);
-    m_backend->installNow(!unattended);
 }
 
 void UpdateController::installAtNextRestart(bool thenPowerOff, bool unattended)
@@ -428,15 +386,6 @@ void UpdateController::resume()
     }
 }
 
-void UpdateController::dismissAppsNeedRestart()
-{
-    if (m_state == AppsNeedRestart) {
-        m_leftovers = {};
-        m_memory->setLogOutNeededInSession({});
-        restingState();
-    }
-}
-
 void UpdateController::begin(Operation operation)
 {
     m_operation = operation;
@@ -467,20 +416,19 @@ void UpdateController::restingState()
         m_error = problemText();
         setState(Error);
     } else if (m_offline.scheduled) {
-        // Shown even while paused: the next restart will install something.
+        // Shown even while paused or turned off: the next restart will install something.
         setState(RestartToInstall);
-    } else if (!m_offline.upgradeTo.isEmpty()) {
+    } else if (!m_offline.upgradeTo.isEmpty() && (m_options.enabled || m_offline.upgradeScheduled)) {
         setState(RestartToUpgrade);
-    } else if (m_leftovers.system) {
-        setState(RestartToFinish);
+    } else if (!m_options.enabled) {
+        m_updates.clear(); // found again when the user turns this on
+        setState(Disabled);
     } else if (m_memory->pausedUntil() > QDateTime::currentDateTime()) {
         setState(Paused);
-    } else if (m_offline.staged && (waitsForRestart() || m_stagedByUser)) {
+    } else if (m_offline.staged) {
         setState(RestartToInstall);
     } else if (!m_updates.isEmpty()) {
         setState(UpdatesAvailable);
-    } else if (m_leftovers.session || !m_leftovers.programs.isEmpty()) {
-        setState(AppsNeedRestart);
     } else {
         setState(UpToDate);
     }
@@ -489,23 +437,32 @@ void UpdateController::restingState()
 /// Whether an ordinary restart should install the updates, once they are downloaded.
 bool UpdateController::wantsSchedule() const
 {
-    return (waitsForRestart() || m_stagedByUser) && m_memory->pausedUntil() <= QDateTime::currentDateTime()
+    return m_options.enabled && m_options.mode != UpdateOptions::Passive && m_memory->pausedUntil() <= QDateTime::currentDateTime()
         && m_memory->skippedInBoot() != bootId()
         // Trying the same again at every restart would only cost the user time.
         && (m_updates.isEmpty() || m_memory->failedFingerprint() != fingerprint());
+}
+
+/// Whether the install during the next restart is Upsy's doing, and not another program's.
+bool UpdateController::scheduledByUs() const
+{
+    return !bootId().isEmpty() && m_memory->scheduledInBoot() == bootId();
 }
 
 /// Makes the next restart install the updates or not, as the options ask for, and then rests.
 void UpdateController::settle(bool keepError)
 {
     m_keepError = keepError && m_state == Error;
-    if (!m_offline.upgradeTo.isEmpty()) {
+    if (!m_options.enabled && m_offline.upgradeScheduled && m_memory->upgradeInBoot() == bootId() && !m_scheduleRefused) {
+        begin(Operation::CancelUpgrade);
+        m_backend->cancelUpgrade(false);
+    } else if (!m_offline.upgradeTo.isEmpty()) {
         rest();
     } else if (!m_offline.scheduled && m_offline.staged && wantsSchedule() && !m_scheduleRefused) {
         m_byUser = false;
         m_powerOff = false;
         startSchedule(true);
-    } else if (m_offline.scheduled && m_memory->mayReschedule() && !wantsSchedule()) {
+    } else if (m_offline.scheduled && !m_scheduleRefused && scheduledByUs() && (!m_options.enabled || (m_memory->mayReschedule() && !wantsSchedule()))) {
         m_byUser = false;
         startUnschedule(true);
     } else {
@@ -524,8 +481,8 @@ void UpdateController::rest()
 
 bool UpdateController::shouldDownload() const
 {
-    return !m_updates.isEmpty() && !m_offline.staged && m_options.autoDownload && waitsForRestart()
-        && m_memory->pausedUntil() <= QDateTime::currentDateTime();
+    return !m_updates.isEmpty() && !m_offline.staged && m_options.enabled && m_options.mode != UpdateOptions::Passive
+        && m_abilities.installDuringRestart && m_memory->pausedUntil() <= QDateTime::currentDateTime();
 }
 
 bool UpdateController::isDue() const
@@ -533,25 +490,33 @@ bool UpdateController::isDue() const
     const QDateTime now = QDateTime::currentDateTime();
     const QDateTime last = m_memory->lastChecked();
     // A time in the future means that the clock was changed.
-    return !last.isValid() || last > now || last.addSecs(qint64(m_options.checkIntervalHours) * 3600) <= now;
-}
-
-/// Whether to look for security updates before the next full check.
-bool UpdateController::isSecurityDue() const
-{
-    const QDateTime now = QDateTime::currentDateTime();
-    const QDateTime last = m_memory->securityChecked();
-    return m_options.dailySecurityChecks && (!last.isValid() || last > now || last.addDays(1) <= now);
-}
-
-UpdateBackend::Scope UpdateController::lastScope() const
-{
-    return m_memory->securityOnly() ? UpdateBackend::Scope::Security : UpdateBackend::Scope::Everything;
+    if (!last.isValid() || last > now) {
+        return true;
+    }
+    switch (m_options.checkFrequency) {
+    case UpdateOptions::EachRestart:
+        return m_memory->checkedInBoot() != bootId();
+    case UpdateOptions::Daily:
+        return last.addDays(1) <= now;
+    case UpdateOptions::Weekly:
+        return last.addDays(7) <= now;
+    case UpdateOptions::Monthly:
+        return last.addMonths(1) <= now;
+    }
+    return true;
 }
 
 void UpdateController::checkIfDue()
 {
-    if (busy() || !m_offline.upgradeTo.isEmpty() || m_abilities.problem != SystemAbilities::None || m_memory->pausedUntil() > QDateTime::currentDateTime()) {
+    if (busy() || m_abilities.problem != SystemAbilities::None) {
+        return;
+    }
+    if (!m_options.enabled) {
+        m_scheduleRefused = false;
+        settle();
+        return;
+    }
+    if (!m_offline.upgradeTo.isEmpty() || m_memory->pausedUntil() > QDateTime::currentDateTime()) {
         return;
     }
     m_scheduleRefused = false; // another try, now and then
@@ -562,12 +527,9 @@ void UpdateController::checkIfDue()
         }
     }
     if (m_verifyInstall) {
-        startCheck(false, true, lastScope()); // the last try failed
+        startCheck(false, true); // the last try failed
     } else if (isDue()) {
-        startCheck(false, true, UpdateBackend::Scope::Everything);
-    } else if (isSecurityDue()) {
-        // Do not take back updates that the user already knows about.
-        startCheck(false, true, m_updates.isEmpty() ? UpdateBackend::Scope::Security : lastScope());
+        startCheck(false, true);
     }
 }
 
@@ -582,17 +544,20 @@ void UpdateController::onChangedElsewhere()
     }
 }
 
-void UpdateController::startCheck(bool byUser, bool refresh, UpdateBackend::Scope scope)
+void UpdateController::startCheck(bool byUser, bool refresh)
 {
-    m_checkScope = scope;
+    if (!m_options.enabled) {
+        settle();
+        return;
+    }
     m_byUser = byUser;
     m_refreshed = refresh;
     // Newer updates may take the place of what we have scheduled, but not of
     // what another program has.
     m_followsChange = false;
-    m_replacing = refresh && m_offline.scheduled && m_memory->mayReschedule();
+    m_replacing = refresh && m_offline.scheduled && m_memory->mayReschedule() && scheduledByUs();
     begin(Operation::Check);
-    m_backend->check(refresh, scope, m_replacing);
+    m_backend->check(refresh, m_replacing);
 }
 
 void UpdateController::startSchedule(bool automatic)
@@ -658,7 +623,7 @@ bool UpdateController::handleUpgradeStatus(Operation operation, const OfflineSta
         // Another program has cancelled it.
         m_offline = {};
         m_upgradeChanges.clear();
-        startCheck(false, false, lastScope());
+        startCheck(false, false);
         return true;
     }
     return false;
@@ -668,6 +633,9 @@ void UpdateController::onOfflineStatus(const OfflineStatus &status)
 {
     const Operation operation = std::exchange(m_operation, Operation::None);
     if (handleUpgradeStatus(operation, status)) {
+        if (!m_options.enabled && !busy()) {
+            settle();
+        }
         return;
     }
     if (operation == Operation::Recheck) {
@@ -680,7 +648,9 @@ void UpdateController::onOfflineStatus(const OfflineStatus &status)
                     m_memory->setSkippedInBoot(bootId());
                 }
             } else if (!status.staged) {
-                m_memory->setMayReschedule(false); // something else than what we had prepared
+                // Something else than what we had prepared.
+                m_memory->setMayReschedule(false);
+                m_memory->setScheduledInBoot({});
             }
             m_offline.scheduled = status.scheduled;
             settle(true); // the options may have changed meanwhile
@@ -688,7 +658,7 @@ void UpdateController::onOfflineStatus(const OfflineStatus &status)
         }
         m_offline = {};
         m_memory->setScheduledInBoot({});
-        startCheck(false, false, lastScope());
+        startCheck(false, false);
         m_followsChange = true;
         return;
     }
@@ -712,10 +682,14 @@ void UpdateController::onOfflineStatus(const OfflineStatus &status)
         m_memory->setFailureReport({});
         Q_EMIT updatesInstalled(InstalledOffline);
     }
+    if (!m_options.enabled) {
+        settle();
+        return;
+    }
     if (status.staged || m_verifyInstall) {
         // Looking for updates again tells whether the prepared ones are still the
         // right ones, or whether they were installed.
-        startCheck(false, m_verifyInstall || isDue(), lastScope());
+        startCheck(false, m_verifyInstall || isDue());
         return;
     }
     if (m_memory->pausedUntil() > QDateTime::currentDateTime()) {
@@ -725,7 +699,7 @@ void UpdateController::onOfflineStatus(const OfflineStatus &status)
     // Updates found in an earlier session may still be waiting, so look even
     // if no check is due. The metadata on disk is good enough for that.
     const bool due = isDue();
-    startCheck(false, due, due ? UpdateBackend::Scope::Everything : lastScope());
+    startCheck(false, due);
 }
 
 void UpdateController::onChecked(const QList<PendingUpdate> &updates, bool staged)
@@ -734,14 +708,9 @@ void UpdateController::onChecked(const QList<PendingUpdate> &updates, bool stage
     const QString upgrade = std::exchange(m_upgradeWanted, {});
     m_updates = updates;
     m_known = true;
-    judgeUpdates();
-    const bool securityOnly = m_checkScope == UpdateBackend::Scope::Security;
-    m_memory->setSecurityOnly(securityOnly);
     if (m_refreshed) {
-        m_memory->setSecurityChecked(QDateTime::currentDateTime());
-        if (!securityOnly) {
-            m_memory->setLastChecked(QDateTime::currentDateTime());
-        }
+        m_memory->setLastChecked(QDateTime::currentDateTime());
+        m_memory->setCheckedInBoot(bootId());
     }
 
     if (m_verifyInstall) {
@@ -769,11 +738,9 @@ void UpdateController::onChecked(const QList<PendingUpdate> &updates, bool stage
     m_offline.staged = staged;
     if (staged) {
         rememberStaged(); // another program may have prepared them
-    } else {
-        m_stagedByUser = false;
     }
 
-    if (!upgrade.isEmpty() && m_updates.isEmpty()) {
+    if (!upgrade.isEmpty() && m_updates.isEmpty() && m_options.enabled) {
         m_upgradeVersion = upgrade;
         begin(Operation::PrepareUpgrade);
         setProgress(0);
@@ -788,55 +755,6 @@ void UpdateController::onChecked(const QList<PendingUpdate> &updates, bool stage
         startStage(m_byUser);
     } else {
         settle();
-    }
-}
-
-/// Remembers what has to be restarted because these are installed.
-void UpdateController::addLeftovers(const QList<PendingUpdate> &installed)
-{
-    const auto need = RestartPackages::neededAfter(installed, m_options.restartPackages);
-    m_leftovers.system |= need == PendingUpdate::Restart::System;
-    m_leftovers.session |= need == PendingUpdate::Restart::Session;
-    m_leftovers.programs.clear();
-    for (const PendingUpdate &update : installed) {
-        if (update.restart == PendingUpdate::Restart::Application) {
-            m_leftovers.programs.append(update.name);
-        }
-    }
-    if (m_leftovers.system) {
-        m_memory->setRestartNeededInBoot(bootId());
-    }
-    if (m_leftovers.session) {
-        m_memory->setLogOutNeededInSession(sessionId());
-    }
-}
-
-void UpdateController::onInstalled()
-{
-    addLeftovers(m_updates);
-    m_updates.clear();
-    m_memory->setFailureReport({});
-    // Installing makes an earlier offline preparation unusable.
-    m_offline = {};
-    m_memory->setStagedFingerprint({});
-    m_memory->setScheduledInBoot({});
-    m_stagedByUser = false;
-    begin(Operation::Programs);
-    Q_EMIT installedLive();
-    m_backend->findOutdatedPrograms();
-}
-
-void UpdateController::onOutdatedPrograms(const QStringList &names)
-{
-    m_operation = Operation::None;
-    for (const QString &name : names) {
-        if (!m_leftovers.programs.contains(name)) {
-            m_leftovers.programs.append(name);
-        }
-    }
-    restingState();
-    if (m_state == UpToDate) {
-        Q_EMIT updatesInstalled(InstalledNothingToRestart);
     }
 }
 
@@ -889,15 +807,12 @@ void UpdateController::onFailed(const QString &message)
         m_error = tr("The updates could not be downloaded.");
         explain(message, FailureContext::Download);
         break;
-    case Operation::Install:
-        m_error = tr("The updates could not be installed.");
-        explain(message, FailureContext::Install, m_updates);
-        break;
     case Operation::PrepareUpgrade:
         m_error = tr("The new version of the system could not be downloaded.");
         explain(message, FailureContext::DownloadUpgrade);
         break;
     case Operation::CancelUpgrade:
+        m_scheduleRefused = true; // not again at once, if nobody asked for this
         m_offline.upgradeScheduled = false;
         m_memory->setUpgrade({}, {});
         m_error = tr("The upgrade could not be cancelled completely.");
@@ -948,10 +863,7 @@ void UpdateController::onInvestigated(const FailureFacts &facts)
     if (!m_failure.attempted.isEmpty() && facts.installedKnown) {
         const auto outcome = FailureReport::outcome(m_failure.attempted, facts);
         m_updates = outcome.missing;
-        judgeUpdates();
-        if (m_failure.task == FailureContext::Install) {
-            addLeftovers(outcome.done);
-        } else if (!m_updates.isEmpty()) {
+        if (!m_updates.isEmpty()) {
             m_memory->setFailedFingerprint(fingerprint()); // the next restart should not try only these again
         }
     }
@@ -980,9 +892,3 @@ QString UpdateController::bootId()
     return file.open(QIODevice::ReadOnly) ? QString::fromLatin1(file.readAll()).trimmed() : QString();
 }
 
-/// Different for each login; empty if unknown.
-QString UpdateController::sessionId()
-{
-    const QString session = qEnvironmentVariable("XDG_SESSION_ID");
-    return session.isEmpty() ? QString() : bootId() + u' ' + session;
-}

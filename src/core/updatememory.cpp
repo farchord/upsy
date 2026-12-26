@@ -34,6 +34,16 @@ void UpdateMemory::setLastChecked(const QDateTime &when)
     m_store.setValue("lastChecked"_L1, when);
 }
 
+QString UpdateMemory::checkedInBoot() const
+{
+    return m_store.value("checkedInBoot"_L1).toString();
+}
+
+void UpdateMemory::setCheckedInBoot(const QString &value)
+{
+    m_store.setValue("checkedInBoot"_L1, value);
+}
+
 QDateTime UpdateMemory::pausedUntil() const
 {
     return m_store.value("pausedUntil"_L1).toDateTime();
@@ -130,46 +140,6 @@ void UpdateMemory::setFailedFingerprint(const QString &value)
     m_store.setValue("failedFingerprint"_L1, value);
 }
 
-QDateTime UpdateMemory::securityChecked() const
-{
-    return m_store.value("securityChecked"_L1).toDateTime();
-}
-
-void UpdateMemory::setSecurityChecked(const QDateTime &value)
-{
-    m_store.setValue("securityChecked"_L1, value);
-}
-
-bool UpdateMemory::securityOnly() const
-{
-    return m_store.value("securityOnly"_L1).toBool();
-}
-
-void UpdateMemory::setSecurityOnly(bool value)
-{
-    m_store.setValue("securityOnly"_L1, value);
-}
-
-QString UpdateMemory::restartNeededInBoot() const
-{
-    return m_store.value("restartNeededInBoot"_L1).toString();
-}
-
-void UpdateMemory::setRestartNeededInBoot(const QString &value)
-{
-    m_store.setValue("restartNeededInBoot"_L1, value);
-}
-
-QString UpdateMemory::logOutNeededInSession() const
-{
-    return m_store.value("logOutNeededInSession"_L1).toString();
-}
-
-void UpdateMemory::setLogOutNeededInSession(const QString &value)
-{
-    m_store.setValue("logOutNeededInSession"_L1, value);
-}
-
 QString UpdateMemory::upgradeInBoot() const
 {
     return m_store.value("upgradeInBoot"_L1).toString();
@@ -226,14 +196,14 @@ void UpdateMemory::setAnnouncedRelease(const QString &value)
     m_store.setValue("announcedRelease"_L1, value);
 }
 
-QDateTime UpdateMemory::waitingSince() const
+QDateTime UpdateMemory::readySince() const
 {
-    return m_store.value("waitingSince"_L1).toDateTime();
+    return m_store.value("readySince"_L1).toDateTime();
 }
 
-void UpdateMemory::setWaitingSince(const QDateTime &value)
+void UpdateMemory::setReadySince(const QDateTime &value)
 {
-    m_store.setValue("waitingSince"_L1, value);
+    m_store.setValue("readySince"_L1, value);
 }
 
 QDateTime UpdateMemory::lastReminder() const

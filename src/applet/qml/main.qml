@@ -40,6 +40,7 @@ PlasmoidItem {
     fullRepresentation: UpdatesView {
         client: updateClient
         showReport: root.showReport && updateClient.failureReport.length > 0
+        onSettingsRequested: configureAction.trigger()
         onReportRequested: show => root.showReport = show
         showUpgrade: root.showUpgrade && !root.showReport && updateClient.newVersion.length > 0
         onUpgradeRequested: show => root.showUpgrade = show
@@ -67,14 +68,14 @@ PlasmoidItem {
         PlasmaCore.Action {
             icon.name: "view-refresh"
             text: i18nc("@action:inmenu", "Check for Updates")
-            enabled: updateClient.available && !updateClient.busy
+            enabled: updateClient.available && !updateClient.busy && updateClient.state !== "Disabled"
             onTriggered: updateClient.check()
         },
         PlasmaCore.Action {
             icon.name: "media-playback-pause"
             text: i18nc("@action:inmenu", "Pause Updates for a Week")
             // What is scheduled is installed anyway.
-            visible: updateClient.state !== "Paused" && !updateClient.scheduled
+            visible: updateClient.state !== "Paused" && updateClient.state !== "Disabled" && !updateClient.scheduled
             enabled: updateClient.available
             onTriggered: updateClient.pause(7)
         },

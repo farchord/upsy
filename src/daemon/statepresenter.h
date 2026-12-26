@@ -19,7 +19,8 @@ Q_SIGNALS:
     void changed();
 
 private:
-    QString programNames() const;
+    QString countNote() const;
+    QString securityNote() const;
     QString upgradeName() const;
     QString automaticNote() const;
 

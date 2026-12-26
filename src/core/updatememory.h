@@ -19,6 +19,9 @@ public:
 
     QDateTime lastChecked() const;
     void setLastChecked(const QDateTime &when);
+    /// Boot in which that was.
+    QString checkedInBoot() const;
+    void setCheckedInBoot(const QString &value);
     QDateTime pausedUntil() const;
     void setPausedUntil(const QDateTime &when);
     /// Identifies the set of updates that was staged last.
@@ -42,18 +45,6 @@ public:
     /// Identifies the updates whose offline install failed.
     QString failedFingerprint() const;
     void setFailedFingerprint(const QString &value);
-    /// Like lastChecked, but also counts checks for security updates alone.
-    QDateTime securityChecked() const;
-    void setSecurityChecked(const QDateTime &value);
-    /// Whether the last check looked for security updates alone.
-    bool securityOnly() const;
-    void setSecurityOnly(bool value);
-    /// Boot in which something was installed that needs a restart.
-    QString restartNeededInBoot() const;
-    void setRestartNeededInBoot(const QString &value);
-    /// Login session in which something was installed that needs a new login.
-    QString logOutNeededInSession() const;
-    void setLogOutNeededInSession(const QString &value);
     /// Boot in which an upgrade of the system was scheduled, and to which version; empty if none was.
     QString upgradeInBoot() const;
     QString upgradeVersion() const;
@@ -69,8 +60,8 @@ public:
     QString announcedRelease() const;
     void setAnnouncedRelease(const QString &value);
     /// Used by RestartPolicy.
-    QDateTime waitingSince() const;
-    void setWaitingSince(const QDateTime &value);
+    QDateTime readySince() const;
+    void setReadySince(const QDateTime &value);
     QDateTime lastReminder() const;
     void setLastReminder(const QDateTime &value);
     QDateTime snoozedUntil() const;

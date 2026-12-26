@@ -15,9 +15,6 @@ public:
     /// Plasma's own restart screen, with its countdown and cancel button.
     Q_INVOKABLE void promptRestart();
 
-    /// Plasma's screen for logging out.
-    void promptLogOut();
-
     /// A restart without the question. Programs can still ask about unsaved work.
     void restart();
 

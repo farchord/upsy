@@ -35,9 +35,7 @@ UpdateService::UpdateService(UpdateController *controller, RestartPolicy *policy
             m_restart(m_unattended);
         }
     });
-    connect(policy, &RestartPolicy::act, this, [this] {
-        proceed(true);
-    });
+    connect(policy, &RestartPolicy::act, this, &UpdateService::proceed);
     connect(controller, &UpdateController::stateChanged, this, [this] {
         if (m_controller->state() == UpdateController::Error) {
             m_restartAfterScheduling = false;
@@ -60,11 +58,6 @@ void UpdateService::setReleaseFinder(ReleaseFinder *finder)
     m_finder = finder;
     connect(finder, &ReleaseFinder::changed, this, &UpdateService::announceChanges);
     announceChanges();
-}
-
-void UpdateService::setLogOutFunction(const std::function<void()> &logOut)
-{
-    m_logOut = logOut;
 }
 
 void UpdateService::setDemoActions(const QList<DemoAction> &actions)
@@ -140,11 +133,6 @@ int UpdateService::progress() const
     return m_controller->progress();
 }
 
-bool UpdateService::logOutNeeded() const
-{
-    return m_controller->state() == UpdateController::AppsNeedRestart && m_controller->logOutNeeded();
-}
-
 bool UpdateService::canInstallDuringRestart() const
 {
     return m_controller->canInstallDuringRestart();
@@ -201,7 +189,7 @@ qlonglong UpdateService::restartAt() const
 
 int UpdateService::snoozesLeft() const
 {
-    return m_policy->insistence() == UpdateOptions::Deadline ? m_policy->snoozesLeft() : 0;
+    return m_policy->snoozesLeft();
 }
 
 QList<QVariantMap> UpdateService::updates() const
@@ -236,11 +224,6 @@ void UpdateService::Download()
     m_controller->download();
 }
 
-void UpdateService::InstallNow()
-{
-    m_controller->installNow();
-}
-
 void UpdateService::InstallAtNextRestart()
 {
     m_controller->installAtNextRestart();
@@ -253,12 +236,12 @@ void UpdateService::CancelInstallAtNextRestart()
 
 void UpdateService::UpdateAndRestart()
 {
-    updateThenRestart(false);
+    updateThenRestart(false, false);
 }
 
 void UpdateService::UpdateAndPowerOff()
 {
-    updateThenRestart(true);
+    updateThenRestart(true, false);
 }
 
 void UpdateService::updateThenRestart(bool powerOff, bool unattended)
@@ -272,24 +255,9 @@ void UpdateService::updateThenRestart(bool powerOff, bool unattended)
     m_controller->installAtNextRestart(powerOff, unattended);
 }
 
-void UpdateService::proceed(bool unattended)
+void UpdateService::proceed()
 {
-    if (m_controller->busy()) {
-        return;
-    }
-    switch (m_controller->state()) {
-    case UpdateController::UpdatesAvailable:
-        m_controller->installNow(unattended);
-        break;
-    case UpdateController::RestartToInstall:
-        updateThenRestart(false, unattended);
-        break;
-    case UpdateController::RestartToFinish:
-        m_restart(unattended);
-        break;
-    default:
-        break;
-    }
+    updateThenRestart(false, true);
 }
 
 void UpdateService::DownloadUpgrade()
@@ -312,20 +280,6 @@ void UpdateService::CancelUpgrade()
     m_controller->cancelUpgrade();
 }
 
-void UpdateService::Restart()
-{
-    if (!m_controller->busy()) {
-        m_restart(false);
-    }
-}
-
-void UpdateService::LogOut()
-{
-    if (!m_controller->busy() && m_logOut) {
-        m_logOut();
-    }
-}
-
 void UpdateService::Pause(int days)
 {
     m_controller->pause(days);
@@ -334,11 +288,6 @@ void UpdateService::Pause(int days)
 void UpdateService::Resume()
 {
     m_controller->resume();
-}
-
-void UpdateService::Dismiss()
-{
-    m_controller->dismissAppsNeedRestart();
 }
 
 void UpdateService::Snooze()

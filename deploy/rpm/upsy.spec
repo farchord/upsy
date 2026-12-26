@@ -3,7 +3,7 @@
 %global _empty_manifest_terminate_build 0
 
 Name:           upsy
-Version:        0.8.0
+Version:        0.9.0
 Release:        1%{?dist}
 Summary:        Downloads updates in the background and installs them when you choose
 
@@ -22,7 +22,6 @@ BuildRequires:  cmake(AppStreamQt)
 BuildRequires:  cmake(KF6Config)
 BuildRequires:  cmake(KF6CoreAddons)
 BuildRequires:  cmake(KF6I18n)
-BuildRequires:  cmake(KF6IdleTime)
 BuildRequires:  cmake(KF6Notifications)
 BuildRequires:  cmake(packagekitqt6)
 BuildRequires:  cmake(Qt6Core)
@@ -116,6 +115,11 @@ desktop-file-validate %{buildroot}%{_sysconfdir}/xdg/autostart/%{app_id}.desktop
 %{_kf6_qtplugindir}/plasma/kcms/systemsettings/kcm_upsy.so
 
 %changelog
+* Sat Dec 26 2026 Steve Cossette <farchord@gmail.com> - 0.9.0-1
+- Simplify the settings: on or off, and a Passive, Automatic or Forceful mode
+- Always install updates during a restart, with one reboot or two
+- Say how many updates are security fixes
+
 * Sat Dec 26 2026 Steve Cossette <farchord@gmail.com> - 0.8.0-1
 - Tell about new versions of the system, and upgrade to them when asked
 

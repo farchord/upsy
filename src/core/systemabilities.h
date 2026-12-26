@@ -18,20 +18,12 @@ struct SystemAbilities {
     Problem problem = None;
     QString backend; // PackageKit's name for the package manager
     bool refresh = true; // has metadata to refresh
-    bool restartFlags = true; // says which updates need a restart or a new login
-    bool updateDetails = true;
     bool descriptions = true;
     bool installedVersions = true;
     bool installDuringRestart = true;
     bool singleRestart = false;
     bool systemUpgrade = false; // to a new version of the distribution
     bool upgradeNeedsSimulation = false; // or else it works with old metadata
-
-    /// Whether the Smart mode has enough to go by.
-    bool smart() const
-    {
-        return installDuringRestart && restartFlags;
-    }
 
     /// The options without what does not work here.
     UpdateOptions limited(UpdateOptions options) const;

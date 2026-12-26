@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "systemguard.h"
 
-#include <KIdleTime>
-
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -85,32 +83,22 @@ SystemGuard::SystemGuard(bool demo, QObject *parent)
     : RestartGuard(parent)
     , m_demo(demo)
 {
-    auto idle = KIdleTime::instance();
-    connect(idle, &KIdleTime::timeoutReached, this, [this, idle](int identifier) {
-        if (identifier == m_timeout && !m_away) {
-            m_away = true;
-            idle->catchNextResumeEvent();
-            Q_EMIT awayChanged();
-        }
-    });
-    connect(idle, &KIdleTime::resumingFromIdle, this, [this] {
-        if (m_away) {
-            m_away = false;
-            Q_EMIT awayChanged();
-        }
-    });
+    // KDE's lock screen offers this, and so do most others.
+    const QString service = u"org.freedesktop.ScreenSaver"_s;
+    const QString path = u"/ScreenSaver"_s;
+    auto bus = QDBusConnection::sessionBus();
+    bus.connect(service, path, service, u"ActiveChanged"_s, this, SLOT(setLocked(bool)));
+    auto question = QDBusMessage::createMethodCall(service, path, service, u"GetActive"_s);
+    question.setAutoStartService(false);
+    bus.callWithCallback(question, this, SLOT(setLocked(bool)));
 }
 
-void SystemGuard::setAwayAfter(int milliseconds)
+void SystemGuard::setLocked(bool locked)
 {
-    if (milliseconds == m_awayAfter) {
-        return;
+    if (locked != m_lockedSince.isValid()) {
+        m_lockedSince = locked ? QDateTime::currentDateTime() : QDateTime();
+        Q_EMIT lockedChanged();
     }
-    m_awayAfter = milliseconds;
-    if (m_timeout != 0) {
-        KIdleTime::instance()->removeIdleTimeout(m_timeout);
-    }
-    m_timeout = KIdleTime::instance()->addIdleTimeout(std::chrono::milliseconds(milliseconds));
 }
 
 bool SystemGuard::packagesAreChanging()
@@ -133,9 +121,9 @@ bool SystemGuard::packagesAreChanging()
     return false;
 }
 
-bool SystemGuard::away() const
+QDateTime SystemGuard::lockedSince() const
 {
-    return m_away;
+    return m_lockedSince;
 }
 
 void SystemGuard::ask()

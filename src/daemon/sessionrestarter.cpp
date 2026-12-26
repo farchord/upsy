@@ -23,11 +23,6 @@ void SessionRestarter::promptRestart()
     callPlasma(QDBusMessage::createMethodCall(u"org.kde.LogoutPrompt"_s, u"/LogoutPrompt"_s, u"org.kde.LogoutPrompt"_s, u"promptReboot"_s));
 }
 
-void SessionRestarter::promptLogOut()
-{
-    callPlasma(QDBusMessage::createMethodCall(u"org.kde.LogoutPrompt"_s, u"/LogoutPrompt"_s, u"org.kde.LogoutPrompt"_s, u"promptLogout"_s));
-}
-
 void SessionRestarter::restart()
 {
     callPlasma(QDBusMessage::createMethodCall(u"org.kde.Shutdown"_s, u"/Shutdown"_s, u"org.kde.Shutdown"_s, u"logoutAndReboot"_s));

@@ -18,12 +18,10 @@ QString iconName(const QString &state)
         {u"UpToDate"_s, u"up-to-date"_s},
         {u"UpdatesAvailable"_s, u"updates-available"_s},
         {u"Downloading"_s, u"downloading"_s},
-        {u"Installing"_s, u"installing"_s},
         {u"RestartToInstall"_s, u"restart-needed"_s},
-        {u"RestartToFinish"_s, u"restart-needed"_s},
         {u"RestartToUpgrade"_s, u"restart-needed"_s},
-        {u"AppsNeedRestart"_s, u"apps-need-restart"_s},
         {u"Paused"_s, u"paused"_s},
+        {u"Disabled"_s, u"paused"_s},
     };
     return names.value(state, u"error"_s);
 }

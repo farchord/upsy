@@ -11,7 +11,7 @@
 #include <optional>
 
 /// Everything that `upsy --demo` does differently: a pretend package manager,
-/// a clock on which an hour lasts a second, and actions to try each situation.
+/// a clock on which a minute lasts a second, and actions to try each situation.
 class Demo : public QObject
 {
     Q_OBJECT
@@ -24,8 +24,6 @@ public:
     static RestartPolicy::Timing timing();
     /// The user's options, or what the last action wants to show.
     UpdateOptions adjusted(UpdateOptions options) const;
-    /// How long the user must be away to count as such.
-    static int awayAfter();
 
     /// Neither argument is owned.
     QList<UpdateService::DemoAction> actions(UpdateController *controller, UpdateMemory *memory);
@@ -40,5 +38,5 @@ private:
 
     QTemporaryDir m_dir;
     FakeBackend m_backend;
-    std::optional<UpdateOptions::Insistence> m_insistence;
+    std::optional<UpdateOptions> m_options;
 };

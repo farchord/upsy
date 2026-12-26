@@ -9,8 +9,6 @@ import org.upsy.kcm
 KCM.SimpleKCM {
     id: root
 
-    readonly property var presets: [24, 24 * 7, 24 * 30]
-
     implicitWidth: Kirigami.Units.gridUnit * 38
     implicitHeight: Kirigami.Units.gridUnit * 28
 
@@ -28,169 +26,250 @@ KCM.SimpleKCM {
         }
     }
 
-    Kirigami.FormLayout {
-        QQC2.ButtonGroup {
-            id: modeGroup
-        }
-        SettingRadio {
-            Kirigami.FormData.label: i18nc("@label", "Install updates:")
-            QQC2.ButtonGroup.group: modeGroup
-            text: i18nc("@option:radio Install updates:", "During a restart")
-            setting: "installMode"
-            value: UpdaterSettings.OnRestart
-            visible: kcm.canInstallDuringRestart
-            // Also what the program does if the smart choice is not possible.
-            checked: kcm.settings.installMode === value || (kcm.settings.installMode === UpdaterSettings.Smart && !kcm.canBeSmart)
-        }
-        SettingRadio {
-            QQC2.ButtonGroup.group: modeGroup
-            text: i18nc("@option:radio Install updates:", "Smart: during a restart only if system packages change")
-            setting: "installMode"
-            value: UpdaterSettings.Smart
-            visible: kcm.canBeSmart
-        }
-        SettingRadio {
-            // The first choice that is shown carries the label.
-            Kirigami.FormData.label: kcm.canInstallDuringRestart ? "" : i18nc("@label", "Install updates:")
-            QQC2.ButtonGroup.group: modeGroup
-            text: i18nc("@option:radio Install updates:", "While the computer is running")
-            setting: "installMode"
-            value: UpdaterSettings.RightAway
-            checked: kcm.settings.installMode === value || !kcm.canInstallDuringRestart
-        }
-        QQC2.Label {
-            Layout.maximumWidth: Kirigami.Units.gridUnit * 22
-            visible: !kcm.canBeSmart
-            text: kcm.canInstallDuringRestart
-                ? i18nc("@info", "The package manager of this system does not say which updates need a restart, so there is no choice that depends on it.")
-                : i18nc("@info", "This system cannot install updates during a restart.")
-            textFormat: Text.PlainText
-            wrapMode: Text.Wrap
-            font: Kirigami.Theme.smallFont
-        }
+    /// A choice with an explanation below it.
+    component ExplainedRadio: ColumnLayout {
+        id: choice
 
-        Item {
-            Kirigami.FormData.isSection: true
-        }
+        required property string setting
+        required property var value
+        required property QQC2.ButtonGroup group
+        required property string text
+        required property string explanation
+        property bool applies: true
+        property alias checked: radio.checked
 
-        QQC2.ButtonGroup {
-            id: insistenceGroup
-        }
-        SettingRadio {
-            Kirigami.FormData.label: i18nc("@label", "When updates wait for me:")
-            QQC2.ButtonGroup.group: insistenceGroup
-            text: i18nc("@option:radio When updates wait for me:", "Only show it in the system tray")
-            setting: "insistence"
-            value: UpdaterSettings.Quiet
-        }
-        SettingRadio {
-            QQC2.ButtonGroup.group: insistenceGroup
-            text: i18nc("@option:radio When updates wait for me:", "Remind me, more often as time passes")
-            setting: "insistence"
-            value: UpdaterSettings.Remind
-        }
-        SettingRadio {
-            QQC2.ButtonGroup.group: insistenceGroup
-            text: i18nc("@option:radio When updates wait for me:", "Also update and restart while I am away")
-            setting: "insistence"
-            value: UpdaterSettings.WhenAway
-        }
-        RowLayout {
-            spacing: Kirigami.Units.smallSpacing
+        Layout.fillWidth: true
+        spacing: 0
 
-            SettingRadio {
-                QQC2.ButtonGroup.group: insistenceGroup
-                text: i18nc("@option:radio When updates wait for me: … N days", "Also update and restart after")
-                setting: "insistence"
-                value: UpdaterSettings.Deadline
-            }
-            SettingSpinBox {
-                setting: "deadlineDays"
-                applies: kcm.settings.insistence === UpdaterSettings.Deadline
-                from: 1
-                to: 60
-                textFromValue: value => i18ncp("@item:valuesuffix", "%1 day", "%1 days", value)
-                valueFromText: text => parseInt(text)
-            }
-        }
-        Kirigami.InlineMessage {
+        SettingRadio {
+            id: radio
+
             Layout.fillWidth: true
-            Layout.maximumWidth: Kirigami.Units.gridUnit * 26
-            visible: kcm.settings.insistence === UpdaterSettings.WhenAway || kcm.settings.insistence === UpdaterSettings.Deadline
-            type: Kirigami.MessageType.Warning
-            text: i18nc("@info", "Work that is not saved can be lost when the computer restarts by itself. There is always a countdown first.")
+            QQC2.ButtonGroup.group: choice.group
+            setting: choice.setting
+            value: choice.value
+            applies: choice.applies
+            text: choice.text
+            Accessible.description: choice.explanation
+        }
+        Explanation {
+            Layout.leftMargin: radio.indicator.width + radio.spacing
+            enabled: radio.enabled
+            text: choice.explanation
+        }
+    }
+    component Explanation: QQC2.Label {
+        Layout.fillWidth: true
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        font: Kirigami.Theme.smallFont
+        opacity: 0.8
+    }
+
+    // What the program does here if it can do no more than tell about updates.
+    readonly property int mode: kcm.canInstallDuringRestart ? kcm.settings.mode : UpdaterSettings.Passive
+
+    ColumnLayout {
+        spacing: Kirigami.Units.largeSpacing
+
+        ColumnLayout {
+            spacing: 0
+
+            SettingCheckBox {
+                id: enabledBox
+
+                text: i18nc("@option:check", "Enabled")
+                setting: "enabled"
+            }
+            Explanation {
+                Layout.leftMargin: enabledBox.indicator.width + enabledBox.spacing
+                text: i18nc("@info %1 is the name of the program", "Let %1 look after system updates.", kcm.programName)
+            }
         }
 
-        Item {
-            Kirigami.FormData.isSection: true
+        Kirigami.Separator {
+            Layout.fillWidth: true
         }
 
-        QQC2.ComboBox {
-            id: interval
+        ColumnLayout {
+            enabled: kcm.settings.enabled
+            spacing: Kirigami.Units.largeSpacing
 
-            // Stays on Custom while the user passes a preset in the box below.
-            property bool custom: false
-            readonly property int preset: root.presets.indexOf(kcm.settings.checkIntervalHours)
+            QQC2.ButtonGroup {
+                id: modeGroup
+            }
+            QQC2.ButtonGroup {
+                id: installGroup
+            }
 
-            Kirigami.FormData.label: i18nc("@label", "Check for updates:")
-            model: [
-                i18nc("@item:inlistbox", "Daily"),
-                i18nc("@item:inlistbox", "Weekly"),
-                i18nc("@item:inlistbox", "Monthly"),
-                i18nc("@item:inlistbox", "Custom")
-            ]
-            currentIndex: custom || preset < 0 ? 3 : preset
-            onActivated: index => {
-                custom = index === 3;
-                if (!custom) {
-                    kcm.settings.checkIntervalHours = root.presets[index];
+            Kirigami.Heading {
+                level: 3
+                text: i18nc("@title:group %1 is the name of the program", "How should %1 behave?", kcm.programName)
+            }
+            Explanation {
+                visible: !kcm.canInstallDuringRestart
+                text: i18nc("@info %1 is the name of the program", "This system cannot install updates during a restart, so %1 can only tell you about them.", kcm.programName)
+            }
+            ExplainedRadio {
+                text: i18nc("@option:radio How should the program behave?", "Passive")
+                explanation: i18nc("@info", "Only notifies you. You choose when to download, and when to restart and install.")
+                group: modeGroup
+                setting: "mode"
+                value: UpdaterSettings.Passive
+                checked: root.mode === value
+            }
+            ExplainedRadio {
+                text: i18nc("@option:radio How should the program behave?", "Automatic (default)")
+                explanation: i18nc("@info", "Downloads updates by itself and tells you when they are ready. They install the next time you restart.")
+                group: modeGroup
+                setting: "mode"
+                value: UpdaterSettings.Automatic
+                applies: kcm.canInstallDuringRestart
+                checked: root.mode === value
+            }
+            ExplainedRadio {
+                text: i18nc("@option:radio How should the program behave?", "Forceful")
+                explanation: i18nc("@info", "Like Automatic, but also restarts the computer by itself, after a 5-minute countdown. Unsaved work can be lost.")
+                group: modeGroup
+                setting: "mode"
+                value: UpdaterSettings.Forceful
+                applies: kcm.canInstallDuringRestart
+                checked: root.mode === value
+            }
+
+            QQC2.Button {
+                id: more
+
+                checkable: true
+                icon.name: "settings-configure"
+                text: i18nc("@action:button", "Additional Settings…")
+            }
+            QQC2.Frame {
+                Layout.fillWidth: true
+                visible: more.checked
+
+                contentItem: ColumnLayout {
+                    spacing: Kirigami.Units.largeSpacing
+
+                    Kirigami.Heading {
+                        level: 4
+                        text: {
+                            switch (root.mode) {
+                            case UpdaterSettings.Passive:
+                                return i18nc("@title:group", "Passive mode");
+                            case UpdaterSettings.Forceful:
+                                return i18nc("@title:group", "Forceful mode");
+                            default:
+                                return i18nc("@title:group", "Automatic mode");
+                            }
+                        }
+                    }
+                    RowLayout {
+                        spacing: Kirigami.Units.smallSpacing
+
+                        QQC2.Label {
+                            text: i18nc("@label:listbox", "Check for updates:")
+                        }
+                        SettingComboBox {
+                            setting: "checkFrequency"
+                            choices: [
+                                {value: UpdaterSettings.EachRestart, text: i18nc("@item:inlistbox Check for updates:", "Upon each reboot")},
+                                {value: UpdaterSettings.Daily, text: i18nc("@item:inlistbox Check for updates:", "Daily")},
+                                {value: UpdaterSettings.Weekly, text: i18nc("@item:inlistbox Check for updates:", "Weekly")},
+                                {value: UpdaterSettings.Monthly, text: i18nc("@item:inlistbox Check for updates:", "Monthly")}
+                            ]
+                        }
+                    }
+                    ColumnLayout {
+                        visible: root.mode === UpdaterSettings.Forceful
+                        spacing: Kirigami.Units.smallSpacing
+
+                        QQC2.ButtonGroup {
+                            id: conditionGroup
+                        }
+                        QQC2.Label {
+                            text: i18nc("@label", "When an update is ready, restart automatically:")
+                        }
+                        RowLayout {
+                            spacing: Kirigami.Units.smallSpacing
+
+                            SettingRadio {
+                                QQC2.ButtonGroup.group: conditionGroup
+                                text: i18nc("@option:radio … N minutes", "When the session has been locked for")
+                                setting: "restartCondition"
+                                value: UpdaterSettings.WhenLocked
+                            }
+                            SettingSpinBox {
+                                setting: "lockedMinutes"
+                                applies: kcm.settings.restartCondition === UpdaterSettings.WhenLocked
+                                from: 1
+                                to: 1440
+                                textFromValue: value => i18ncp("@item:valuesuffix", "%1 minute", "%1 minutes", value)
+                                valueFromText: text => parseInt(text)
+                            }
+                        }
+                        RowLayout {
+                            spacing: Kirigami.Units.smallSpacing
+
+                            SettingRadio {
+                                QQC2.ButtonGroup.group: conditionGroup
+                                text: i18nc("@option:radio … N minutes or hours", "After the update has been ready for")
+                                setting: "restartCondition"
+                                value: UpdaterSettings.WhenReady
+                            }
+                            SettingSpinBox {
+                                setting: "readyAmount"
+                                applies: kcm.settings.restartCondition === UpdaterSettings.WhenReady
+                                from: 1
+                                to: 999
+                            }
+                            SettingComboBox {
+                                setting: "readyUnit"
+                                applies: kcm.settings.restartCondition === UpdaterSettings.WhenReady
+                                choices: [
+                                    {value: UpdaterSettings.Minutes, text: i18nc("@item:inlistbox ready for N …", "minutes")},
+                                    {value: UpdaterSettings.Hours, text: i18nc("@item:inlistbox ready for N …", "hours")}
+                                ]
+                            }
+                        }
+                        Explanation {
+                            text: i18nc("@info", "You can postpone the countdown by an hour, up to three times. It starts over if you unlock the screen meanwhile.")
+                        }
+                    }
+                    SettingCheckBox {
+                        text: i18nc("@option:check", "Tell me when a new version of the system is out")
+                        setting: "announceReleases"
+                    }
                 }
-                currentIndex = Qt.binding(() => custom || preset < 0 ? 3 : preset);
             }
 
-            KCM.SettingStateBinding {
-                configObject: kcm.settings
-                settingName: "checkIntervalHours"
+            Kirigami.Separator {
+                Layout.fillWidth: true
+                visible: installHeading.visible
             }
-        }
-        RowLayout {
-            visible: interval.currentIndex === 3
+            Kirigami.Heading {
+                id: installHeading
 
-            QQC2.Label {
-                text: i18nc("@label:spinbox Every … hours", "Every")
+                visible: kcm.canRestartOnce
+                level: 3
+                text: i18nc("@title:group", "How should updates be installed?")
             }
-            QQC2.SpinBox {
-                from: 1
-                to: 24 * 90
-                value: kcm.settings.checkIntervalHours
-                onValueModified: kcm.settings.checkIntervalHours = value
-
-                KCM.SettingStateBinding {
-                    configObject: kcm.settings
-                    settingName: "checkIntervalHours"
-                }
+            ExplainedRadio {
+                visible: installHeading.visible
+                text: i18nc("@option:radio How should updates be installed?", "Two reboots")
+                explanation: i18nc("@info", "The standard way. Restarts, installs the updates, then restarts into the updated system.")
+                group: installGroup
+                setting: "singleRestart"
+                value: false
             }
-            QQC2.Label {
-                text: i18nc("@label Every … hours", "hours")
+            ExplainedRadio {
+                visible: installHeading.visible
+                text: i18nc("@option:radio How should updates be installed?", "One reboot (experimental)")
+                explanation: i18nc("@info %1 is the name of the program", "Saves one restart when you use %1's own button. Other restarts still take two.", kcm.programName)
+                group: installGroup
+                setting: "singleRestart"
+                value: true
             }
-        }
-
-        SettingCheckBox {
-            text: i18nc("@option:check", "Download without asking")
-            setting: "autoDownload"
-            visible: kcm.canInstallDuringRestart
-            // Installing right away downloads as part of the install.
-            applies: kcm.settings.installMode !== UpdaterSettings.RightAway
-        }
-
-        Item {
-            Kirigami.FormData.isSection: true
-        }
-
-        QQC2.Button {
-            icon.name: "settings-configure"
-            text: i18nc("@action:button", "Advanced…")
-            onClicked: kcm.push("Advanced.qml")
         }
     }
 }

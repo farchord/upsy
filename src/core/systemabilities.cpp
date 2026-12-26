@@ -23,23 +23,22 @@ namespace
 // (PackageKit 1.4.1) are used. "nix" ignores both flags.
 struct Backend {
     QLatin1StringView name;
-    bool restartFlags;
     // Whether it can upgrade the whole system during a restart.
     enum { No, Yes, AfterSimulation } upgrade = No;
 };
 constexpr Backend KnownBackends[]{
-    {"dnf5"_L1, true, Backend::Yes}, // from the advisories: restart, new login, programs
-    {"zypp"_L1, true, Backend::AfterSimulation}, // the same, from the patches; only a simulation refreshes the new repositories
-    {"apt"_L1, false}, // only for a handful of packages, nothing about the desktop
-    {"alpm"_L1, false}, // only for packages called "kernel*", which Arch Linux does not have
-    {"dummy"_L1, true, Backend::Yes}, // PackageKit's own, for tests
-    {"eopkg"_L1, false},
-    {"freebsd"_L1, false},
-    {"portage"_L1, false},
+    {"dnf5"_L1, Backend::Yes}, // from the advisories: restart, new login, programs
+    {"zypp"_L1, Backend::AfterSimulation}, // the same, from the patches; only a simulation refreshes the new repositories
+    {"apt"_L1}, // only for a handful of packages, nothing about the desktop
+    {"alpm"_L1}, // only for packages called "kernel*", which Arch Linux does not have
+    {"dummy"_L1, Backend::Yes}, // PackageKit's own, for tests
+    {"eopkg"_L1},
+    {"freebsd"_L1},
+    {"portage"_L1},
 };
 
 // The numbers are part of PackageKit's D-Bus interface.
-enum Role { GetDetails = 3, GetUpdateDetail = 8, GetUpdates = 9, RefreshCache = 13, Resolve = 17, UpdatePackages = 22, UpgradeSystem = 33 };
+enum Role { GetDetails = 3, GetUpdates = 9, RefreshCache = 13, Resolve = 17, UpdatePackages = 22, UpgradeSystem = 33 };
 
 constexpr int FirstWithSoftReboot = 254;
 
@@ -75,8 +74,6 @@ SystemAbilities SystemAbilities::judge(const QString &backend, qulonglong roles,
         result.problem = NoUpdates;
     }
     result.refresh = has(RefreshCache);
-    result.updateDetails = has(GetUpdateDetail);
-    result.restartFlags = result.updateDetails && known != std::end(KnownBackends) && known->restartFlags;
     result.descriptions = has(GetDetails);
     result.installedVersions = has(Resolve);
     result.installDuringRestart = offlineService;
@@ -96,9 +93,7 @@ SystemAbilities SystemAbilities::judge(const QString &backend, qulonglong roles,
 UpdateOptions SystemAbilities::limited(UpdateOptions options) const
 {
     if (!installDuringRestart) {
-        options.installMode = UpdateOptions::RightAway;
-    } else if (options.installMode == UpdateOptions::Smart && !smart()) {
-        options.installMode = UpdateOptions::OnRestart; // when in doubt, the safe way
+        options.mode = UpdateOptions::Passive; // all that is left is telling about updates
     }
     return options;
 }

@@ -15,7 +15,7 @@ kcmutils_generate_module_data(kcm_upsy
     SETTINGS_HEADERS updatersettings.h
     SETTINGS_CLASSES UpdaterSettings
 )
-target_compile_definitions(kcm_upsy PRIVATE TRANSLATION_DOMAIN="kcm_upsy")
+target_compile_definitions(kcm_upsy PRIVATE TRANSLATION_DOMAIN="kcm_upsy" UPDATER_NAME="${UPDATER_NAME}")
 target_link_libraries(kcm_upsy PRIVATE
     updatecore
     updatersettings

@@ -3,12 +3,10 @@
 
 #include "restartpolicy.h"
 
-#include <KDesktopFile>
 #include <KLocalizedString>
 #include <KOSRelease>
 
 #include <QLocale>
-#include <QStandardPaths>
 
 using namespace Qt::StringLiterals;
 
@@ -40,17 +38,12 @@ QString StatePresenter::title() const
             return i18nc("@info:status %1 is a system and its version", "Downloading %1 (%2%)", upgradeName(), m_controller->progress());
         }
         return i18nc("@info:status", "Downloading updates (%1%)", m_controller->progress());
-    case UpdateController::Installing:
-        return i18nc("@info:status", "Installing updates (%1%)", m_controller->progress());
     case UpdateController::RestartToInstall:
         return i18nc("@info:status", "Restart to install updates");
-    case UpdateController::RestartToFinish:
-        return i18nc("@info:status", "Restart to finish updating");
     case UpdateController::RestartToUpgrade:
         return i18nc("@info:status %1 is a system and its version", "%1 is ready to install", upgradeName());
-    case UpdateController::AppsNeedRestart:
-        return m_controller->logOutNeeded() ? i18nc("@info:status", "Log out to finish updating")
-                                            : i18nc("@info:status", "Updated, some programs need restarting");
+    case UpdateController::Disabled:
+        return i18nc("@info:status", "Updates are turned off");
     case UpdateController::Paused:
         return i18nc("@info:status", "Updates are paused");
     case UpdateController::Error:
@@ -64,17 +57,35 @@ QString StatePresenter::upgradeName() const
     return KOSRelease().name() + u' ' + m_controller->upgradeVersion();
 }
 
-QString StatePresenter::programNames() const
+/// How many updates there are, and how many of them matter for security.
+QString StatePresenter::countNote() const
 {
-    QStringList names;
-    const QStringList programs = m_controller->programsToRestart();
-    for (const QString &program : programs) {
-        // Either the name of a desktop file or of a package.
-        const KDesktopFile file(QStandardPaths::ApplicationsLocation, program + ".desktop"_L1);
-        const QString name = file.readName();
-        names.append(name.isEmpty() ? program : name);
+    const int count = m_controller->updateCount();
+    const int security = m_controller->securityCount();
+    if (count == 0) {
+        return {}; // another program has prepared them
     }
-    return QLocale().createSeparatedList(names);
+    const QString updates = i18ncp("@info part of a sentence", "%1 update", "%1 updates", count);
+    if (security == 0) {
+        return i18nc("@info %1 is, for example, '12 updates'", "%1.", updates) + u' ';
+    }
+    if (count == 1) {
+        return i18nc("@info", "1 update, a security fix.") + u' ';
+    }
+    return i18ncp("@info %2 is, for example, '12 updates'", "%2, 1 of them a security fix.", "%2, %1 of them security fixes.", security, updates) + u' ';
+}
+
+/// The same where the title already has the number of updates.
+QString StatePresenter::securityNote() const
+{
+    const int security = m_controller->securityCount();
+    if (security == 0) {
+        return {};
+    }
+    if (m_controller->updateCount() == 1) {
+        return i18nc("@info", "It is a security fix.") + u' ';
+    }
+    return i18ncp("@info about updates", "1 of them is a security fix.", "%1 of them are security fixes.", security) + u' ';
 }
 
 /// What happens if the user does nothing.
@@ -83,13 +94,16 @@ QString StatePresenter::automaticNote() const
     if (!m_policy->mayAct()) {
         return {};
     }
-    const bool restart = m_controller->state() != UpdateController::UpdatesAvailable;
-    if (m_policy->insistence() == UpdateOptions::WhenAway) {
-        return u' ' + (restart ? i18nc("@info", "The computer restarts by itself while you are away.") : i18nc("@info", "They are installed while you are away."));
+    const UpdateOptions &options = m_policy->options();
+    if (options.condition == UpdateOptions::WhenLocked) {
+        return u' '
+            + i18ncp("@info",
+                     "The computer also restarts by itself once the screen has been locked for a minute.",
+                     "The computer also restarts by itself once the screen has been locked for %1 minutes.",
+                     options.lockedMinutes);
     }
     const QString when = QLocale().toString(m_policy->deadline(), QLocale::ShortFormat);
-    return u' ' + (restart ? i18nc("@info %1 is a date and time", "The computer restarts by itself after %1.", when)
-                           : i18nc("@info %1 is a date and time", "They are installed by themselves after %1.", when));
+    return u' ' + i18nc("@info %1 is a date and time", "The computer also restarts by itself after %1.", when);
 }
 
 QString StatePresenter::details() const
@@ -100,38 +114,27 @@ QString StatePresenter::details() const
         return last.isValid() ? i18nc("@info", "Last checked: %1", QLocale().toString(last, QLocale::ShortFormat)) : QString();
     }
     case UpdateController::UpdatesAvailable:
-        if (!m_controller->restartReason().isEmpty()) {
-            return i18nc("@info", "Better installed during a restart, because of %1.", m_controller->restartReason());
+        if (!m_controller->canInstallDuringRestart()) {
+            return securityNote() + i18nc("@info", "This system cannot install updates during a restart, so please install them in another way.");
         }
-        return m_controller->waitsForRestart() ? i18nc("@info", "Nothing has been downloaded yet.")
-                                               : i18nc("@info", "You can keep working while they are installed.") + automaticNote();
+        return securityNote() + i18nc("@info", "Nothing has been downloaded yet.");
     case UpdateController::Downloading:
         return i18nc("@info", "You can keep working.");
-    case UpdateController::Installing:
-        return i18nc("@info", "Please do not turn off the computer.");
     case UpdateController::RestartToInstall:
         if (m_controller->scheduled()) {
-            return i18nc("@info", "The updates will be installed the next time the computer restarts or is turned on.") + automaticNote();
-        }
-        if (m_policy->mayAct()) {
-            return i18nc("@info", "The updates are downloaded.") + automaticNote();
+            return countNote() + i18nc("@info", "The next time the computer restarts or is turned on, they will be installed.") + automaticNote();
         }
         if (m_controller->skipsNextRestart()) {
-            return i18nc("@info", "The updates are downloaded, but the next restart will not install them.");
+            return countNote() + i18nc("@info", "Everything is downloaded, but the next restart will not install it.");
         }
-        return i18nc("@info", "The updates are downloaded. Nothing is installed until you choose how.");
-    case UpdateController::RestartToFinish:
-        return i18nc("@info", "The updates are installed, but the system is still using older files.") + automaticNote();
+        return countNote() + i18nc("@info", "Everything is downloaded. Nothing is installed until you restart from here.");
     case UpdateController::RestartToUpgrade:
         if (m_controller->upgradeScheduled()) {
             return i18nc("@info", "The next restart installs it, and the computer cannot be used meanwhile. That can take an hour or more.");
         }
         return i18nc("@info", "It is downloaded, and waits until you start it here. There are no other updates until you install or cancel it.");
-    case UpdateController::AppsNeedRestart:
-        if (m_controller->logOutNeeded()) {
-            return i18nc("@info", "The updates are installed. Log out and in again when it suits you, no restart needed.");
-        }
-        return i18nc("@info %1 is a list of programs", "The updates are installed. Close and reopen these to use them: %1", programNames());
+    case UpdateController::Disabled:
+        return i18nc("@info", "Nothing is checked, downloaded or installed until you enable this in the settings.");
     case UpdateController::Paused:
         return i18nc("@info", "Until %1", QLocale().toString(m_controller->pausedUntil(), QLocale::ShortFormat));
     case UpdateController::Error:

@@ -86,9 +86,6 @@ QString FailureReport::text(const QString &message, const FailureContext &contex
     case FailureContext::Download:
         doing = tr("Downloading updates");
         break;
-    case FailureContext::Install:
-        doing = tr("Installing updates while the computer was running");
-        break;
     case FailureContext::InstallDuringRestart:
         doing = tr("Installing updates during a restart");
         break;

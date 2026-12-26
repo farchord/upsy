@@ -28,9 +28,7 @@ class UpdateService : public QObject
     Q_PROPERTY(bool Checking READ checking)
     Q_PROPERTY(bool Scheduled READ scheduled)
     Q_PROPERTY(int Progress READ progress)
-    /// In the state AppsNeedRestart: whether LogOut() is what is left to do.
-    Q_PROPERTY(bool LogOutNeeded READ logOutNeeded)
-    /// Whether Download() makes sense: updates can wait for a restart on this system.
+    /// Whether Download() makes sense: this system can install updates.
     Q_PROPERTY(bool CanInstallDuringRestart READ canInstallDuringRestart)
     /// All about the error, or else about the last install that failed, as plain text. May be empty.
     Q_PROPERTY(QString FailureReport READ failureReport)
@@ -50,7 +48,7 @@ class UpdateService : public QObject
     Q_PROPERTY(qlonglong RestartAt READ restartAt)
     /// How often Snooze() can still put that off.
     Q_PROPERTY(int SnoozesLeft READ snoozesLeft)
-    /// Each has "name", "version", "arch", "repository", "action" and "description".
+    /// Each has "name", "version", "arch", "repository", "action", "description" and "security".
     Q_PROPERTY(QList<QVariantMap> Updates READ updates)
     /// What RunDemo() offers, translated. Empty unless this is a demo.
     Q_PROPERTY(QStringList DemoActions READ demoActions)
@@ -68,8 +66,6 @@ public:
 
     /// Not owned. Without one, no new versions of the system are shown.
     void setReleaseFinder(ReleaseFinder *finder);
-    /// What LogOut() does. Must ask the user first.
-    void setLogOutFunction(const std::function<void()> &logOut);
     void setDemoActions(const QList<DemoAction> &actions);
 
     /// False if another program already uses the name.
@@ -87,7 +83,6 @@ public:
     bool checking() const;
     bool scheduled() const;
     int progress() const;
-    bool logOutNeeded() const;
     bool canInstallDuringRestart() const;
     QString failureReport() const;
     QString newVersion() const;
@@ -102,13 +97,12 @@ public:
     QList<QVariantMap> updates() const;
     QStringList demoActions() const;
 
-    /// Finishes the job in the way that the options call for.
-    void proceed(bool unattended);
+    /// Installs the updates during a restart, without further questions.
+    void proceed();
 
 public Q_SLOTS:
     void Check();
     void Download();
-    void InstallNow();
     void InstallAtNextRestart();
     void CancelInstallAtNextRestart();
     void UpdateAndRestart();
@@ -117,11 +111,8 @@ public Q_SLOTS:
     void DownloadUpgrade();
     void UpgradeAndRestart();
     void CancelUpgrade();
-    void Restart();
-    void LogOut();
     void Pause(int days);
     void Resume();
-    void Dismiss();
     void Snooze();
     void Show();
     void RunDemo(int index);
@@ -132,14 +123,13 @@ Q_SIGNALS:
 
 private:
     void announceChanges();
-    void updateThenRestart(bool powerOff, bool unattended = false);
+    void updateThenRestart(bool powerOff, bool unattended);
 
     UpdateController *const m_controller;
     RestartPolicy *const m_policy;
     const StatePresenter *const m_presenter;
     const RestartFunction m_restart;
     ReleaseFinder *m_finder = nullptr;
-    std::function<void()> m_logOut;
     QList<DemoAction> m_demoActions;
     QVariantMap m_announced;
     bool m_restartAfterScheduling = false;

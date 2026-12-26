@@ -8,9 +8,10 @@
 #include <KLocalizedString>
 #include <KOSRelease>
 
-#include <QLocale>
+#include <chrono>
 
 using namespace Qt::StringLiterals;
+using namespace std::chrono_literals;
 
 Notifier::Notifier(const UpdateController *controller, RestartPolicy *policy, const StatePresenter *presenter, QObject *parent)
     : QObject(parent)
@@ -20,23 +21,24 @@ Notifier::Notifier(const UpdateController *controller, RestartPolicy *policy, co
 {
     connect(controller, &UpdateController::stateChanged, this, &Notifier::refresh);
     connect(controller, &UpdateController::updatesInstalled, this, [this](UpdateController::Outcome outcome) {
-        if (m_policy->insistence() == UpdateOptions::Quiet) {
-            return;
-        }
         if (outcome == UpdateController::UpgradedSystem) {
             notify(u"updatesInstalled"_s,
                    i18nc("@title:notification", "Upgrade finished"),
                    i18nc("@info %1 is a system and its version", "Welcome to %1.", KOSRelease().prettyName()));
             return;
         }
-        notify(u"updatesInstalled"_s,
-               i18nc("@title:notification", "Updates installed"),
-               outcome == UpdateController::InstalledOffline ? i18nc("@info", "They were installed during the restart.")
-                                                            : i18nc("@info", "Nothing needs to be restarted."));
+        notify(u"updatesInstalled"_s, i18nc("@title:notification", "Updates installed"), i18nc("@info", "They were installed during the restart."));
+    });
+    connect(&m_countdownTick, &QTimer::timeout, this, [this] {
+        const QString title = countdownTitle();
+        if (m_countdown && m_countdown->title() != title) {
+            m_countdown->setTitle(title); // changes the one on the screen
+        }
     });
     connect(policy, &RestartPolicy::remind, this, &Notifier::announceState);
     connect(policy, &RestartPolicy::countdownStarted, this, &Notifier::showCountdown);
     connect(policy, &RestartPolicy::countdownStopped, this, [this] {
+        m_countdownTick.stop();
         if (m_countdown) {
             m_countdown->close();
         }
@@ -55,17 +57,12 @@ void Notifier::refresh()
 
 void Notifier::announceState()
 {
-    if (m_policy->insistence() == UpdateOptions::Quiet) {
-        return;
-    }
     switch (m_controller->state()) {
     case UpdateController::UpdatesAvailable:
         notify(u"updatesAvailable"_s, m_presenter->title(), m_presenter->details());
         break;
     case UpdateController::RestartToInstall:
-    case UpdateController::RestartToFinish:
     case UpdateController::RestartToUpgrade:
-    case UpdateController::AppsNeedRestart:
         notify(u"restartNeeded"_s, m_presenter->title(), m_presenter->details());
         break;
     case UpdateController::Error:
@@ -79,8 +76,7 @@ void Notifier::announceState()
 void Notifier::announceRelease(const ReleaseFinder &finder, UpdateMemory *memory)
 {
     const auto next = finder.next();
-    if (!next || next->version == memory->announcedRelease() || m_policy->insistence() == UpdateOptions::Quiet
-        || memory->pausedUntil() > QDateTime::currentDateTime()) {
+    if (!next || next->version == memory->announcedRelease() || memory->pausedUntil() > QDateTime::currentDateTime()) {
         return;
     }
     memory->setAnnouncedRelease(next->version);
@@ -91,32 +87,32 @@ void Notifier::announceRelease(const ReleaseFinder &finder, UpdateMemory *memory
 
 void Notifier::showCountdown()
 {
-    const QString when = QLocale().toString(m_policy->countdownEnd().time(), QLocale::ShortFormat);
-    const bool restart = m_controller->state() != UpdateController::UpdatesAvailable;
-    const bool whenAway = m_policy->insistence() == UpdateOptions::WhenAway;
-    const QString title = restart ? i18nc("@title:notification %1 is a time", "Restarting at %1", when)
-                                  : i18nc("@title:notification %1 is a time", "Installing updates at %1", when);
-    QString text = whenAway ? i18nc("@info", "Move the mouse or press a key to stop this.") : i18nc("@info", "The updates have waited long enough.");
-    if (restart && !whenAway) {
-        text += u' ' + i18nc("@info", "Please save your work.");
+    if (m_countdown) {
+        m_countdown->close();
     }
-    m_countdown = notify(u"restartSoon"_s, title, text, KNotification::Persistent);
-    auto proceed = m_countdown->addAction(restart ? i18nc("@action:button", "Restart…") : i18nc("@action:button", "Install Now"));
+    m_countdown = notify(u"restartSoon"_s,
+                         countdownTitle(),
+                         i18nc("@info", "This installs the updates. Please save your work."),
+                         KNotification::Persistent);
+    auto proceed = m_countdown->addAction(i18nc("@action:button", "Restart Now"));
     connect(proceed, &KNotificationAction::activated, this, &Notifier::proceedRequested);
-    if (!whenAway && m_policy->snoozesLeft() > 0) {
-        auto snooze = m_countdown->addAction(i18ncp("@action:button", "Later (once more)", "Later (%1 times left)", m_policy->snoozesLeft()));
+    if (m_policy->snoozesLeft() > 0) {
+        auto snooze = m_countdown->addAction(i18nc("@action:button", "Postpone 1 Hour"));
         connect(snooze, &KNotificationAction::activated, m_policy, &RestartPolicy::snooze);
     }
+    m_countdownTick.start(1s);
+}
+
+QString Notifier::countdownTitle() const
+{
+    const qint64 left = QDateTime::currentDateTime().msecsTo(m_policy->countdownEnd());
+    const int minutes = std::max(1, int((left + 59'999) / 60'000));
+    return i18ncp("@title:notification", "Restarting in 1 minute", "Restarting in %1 minutes", minutes);
 }
 
 void Notifier::pretendRestart()
 {
     notify(u"updatesInstalled"_s, i18nc("@title:notification", "Demo: the computer would restart now"), i18nc("@info", "Nothing really happens."));
-}
-
-void Notifier::pretendLogOut()
-{
-    notify(u"updatesInstalled"_s, i18nc("@title:notification", "Demo: you would be logged out now"), i18nc("@info", "Nothing really happens."));
 }
 
 KNotification *Notifier::notify(const QString &event, const QString &title, const QString &text, KNotification::NotificationFlags flags)

@@ -56,14 +56,13 @@ void FakeBackend::forgetLastInstall()
     offline.lastInstall = OfflineStatus::Unknown;
 }
 
-void FakeBackend::check(bool refresh, Scope scope, bool mayCancel)
+void FakeBackend::check(bool refresh, bool mayCancel)
 {
-    const bool security = scope == Scope::Security;
-    later((refresh ? u"check"_s : u"check cached"_s) + (security ? u" security"_s : QString()), 1, [this, security, refresh, mayCancel] {
+    later(refresh ? u"check"_s : u"check cached"_s, 1, [this, refresh, mayCancel] {
         if (refresh && mayCancel) {
             offline.scheduled = false;
         }
-        m_found = security ? availableSecurity : available;
+        m_found = available;
         Q_EMIT checked(m_found, offline.staged && std::ranges::equal(m_found, m_staged, {}, identity, identity));
     });
 }
@@ -90,19 +89,6 @@ void FakeBackend::unschedule(bool)
     later(u"unschedule"_s, 1, [this] {
         offline.scheduled = false;
         Q_EMIT unscheduled();
-    });
-}
-
-void FakeBackend::installNow(bool interactive)
-{
-    later(interactive ? u"install"_s : u"install unattended"_s, 5, [this] {
-        Q_EMIT installStarted();
-        later(u"transaction"_s, 5, [this] {
-            available.clear();
-            availableSecurity.clear();
-            offline = {};
-            Q_EMIT installed();
-        });
     });
 }
 
@@ -134,13 +120,6 @@ void FakeBackend::cancelUpgrade(bool interactive)
 void FakeBackend::findRepositories()
 {
     Q_EMIT repositories(enabledRepositories);
-}
-
-void FakeBackend::findOutdatedPrograms()
-{
-    later(u"programs"_s, 1, [this] {
-        Q_EMIT outdatedPrograms(outdated);
-    });
 }
 
 void FakeBackend::investigate(const FailureContext &context)

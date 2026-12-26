@@ -6,6 +6,7 @@
 #include <KNotification>
 
 #include <QPointer>
+#include <QTimer>
 
 class ReleaseFinder;
 class RestartPolicy;
@@ -23,7 +24,6 @@ public:
     void announceRelease(const ReleaseFinder &finder, UpdateMemory *memory);
     /// What the demo does instead of a restart.
     void pretendRestart();
-    void pretendLogOut();
 
 Q_SIGNALS:
     /// The user clicked a notification.
@@ -35,6 +35,7 @@ private:
     void refresh();
     void announceState();
     void showCountdown();
+    QString countdownTitle() const;
     KNotification *notify(const QString &event, const QString &title, const QString &text, KNotification::NotificationFlags flags = KNotification::CloseOnTimeout);
 
     const UpdateController *const m_controller;
@@ -42,4 +43,5 @@ private:
     const StatePresenter *const m_presenter;
     UpdateController::State m_shown = UpdateController::UpToDate;
     QPointer<KNotification> m_countdown;
+    QTimer m_countdownTick;
 };

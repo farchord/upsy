@@ -7,10 +7,6 @@ add_executable(policytest policytest.cpp)
 target_link_libraries(policytest PRIVATE updatecore Qt6::Test)
 add_test(NAME policytest COMMAND policytest)
 
-add_executable(outdatedprogramstest outdatedprogramstest.cpp)
-target_link_libraries(outdatedprogramstest PRIVATE updatecore Qt6::Test)
-add_test(NAME outdatedprogramstest COMMAND outdatedprogramstest)
-
 add_executable(descriptiontexttest descriptiontexttest.cpp)
 target_link_libraries(descriptiontexttest PRIVATE updatecore Qt6::Test)
 add_test(NAME descriptiontexttest COMMAND descriptiontexttest)

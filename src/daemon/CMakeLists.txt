@@ -21,7 +21,7 @@ target_link_libraries(upsy PRIVATE
     updatecore
     updatersettings
     Qt6::Gui
-    KF6::CoreAddons KF6::I18n KF6::IdleTime KF6::Notifications
+    KF6::CoreAddons KF6::I18n KF6::Notifications
 )
 
 install(TARGETS upsy ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})

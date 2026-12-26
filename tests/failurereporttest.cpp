@@ -10,7 +10,7 @@ class FailureReportTest : public QObject
 {
     Q_OBJECT
 
-    FailureContext context{.task = FailureContext::Install,
+    FailureContext context{.task = FailureContext::InstallDuringRestart,
                            .since = {},
                            .attempted = {{u"vim"_s, u"2:9.2-1"_s, u"x86_64"_s, u"updates"_s, u"Upgrade"_s},
                                          {u"kernel-core"_s, u"0:7.2-1"_s, u"x86_64"_s, u"updates"_s, u"Install"_s},

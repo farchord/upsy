@@ -8,10 +8,9 @@
 #include <QTimer>
 
 /**
- * Decides when to remind the user of waiting updates, and when to install them
- * and restart without being told to. The latter only happens if the user chose
- * WhenAway or Deadline, never while updates are paused or an operation runs, and
- * always after a countdown.
+ * Decides when to remind the user of waiting updates and, in the Forceful mode,
+ * when to restart without being told to. That never happens while updates are
+ * paused or an operation runs, and always after a countdown.
  */
 class RestartPolicy : public QObject
 {
@@ -19,31 +18,32 @@ class RestartPolicy : public QObject
 public:
     /// In milliseconds. The demo and the tests use shorter ones.
     struct Timing {
-        qint64 hour = 60 * 60 * 1000; ///< of reminders and deadlines
-        int awayCountdown = 2 * 60 * 1000;
-        int deadlineCountdown = 15 * 60 * 1000;
-        qint64 snooze = 4 * 60 * 60 * 1000;
+        qint64 minute = 60 * 1000; ///< of the options
+        int countdown = 5 * 60 * 1000;
+        qint64 snooze = 60 * 60 * 1000;
+        qint64 reminder = 24 * 60 * 60 * 1000;
         /// No countdown this soon after the program started.
         qint64 grace = 15 * 60 * 1000;
         int tick = 60 * 1000;
     };
+    static constexpr int Snoozes = 3;
 
     /// None of the arguments is owned.
     RestartPolicy(UpdateController *controller, UpdateMemory *memory, RestartGuard *guard, const Timing &timing, QObject *parent = nullptr);
     RestartPolicy(UpdateController *controller, UpdateMemory *memory, RestartGuard *guard, QObject *parent = nullptr);
 
     void setOptions(const UpdateOptions &options);
+    const UpdateOptions &options() const;
 
-    UpdateOptions::Insistence insistence() const;
     /// When the running countdown ends; invalid if there is none.
     QDateTime countdownEnd() const;
-    /// When the updates will no longer wait; invalid without a deadline.
+    /// When the updates will have been ready for long enough; invalid if that does not matter.
     QDateTime deadline() const;
-    /// Whether the user's choice allows finishing the current updates without asking.
+    /// Whether the computer will restart by itself for the current updates.
     bool mayAct() const;
     int snoozesLeft() const;
 
-    /// Puts off a Deadline countdown, as long as snoozes are left.
+    /// Puts off a countdown, as long as snoozes are left.
     void snooze();
     /// Forgets how long the updates have been waiting.
     void startOver();
@@ -54,16 +54,15 @@ Q_SIGNALS:
     void remind();
     void countdownStarted();
     void countdownStopped();
-    /// Install the updates now, and restart if they need it. Nobody may be
-    /// there, so do not ask for a password.
+    /// Restart now, which installs the updates. Nobody may be there, so do not
+    /// ask for a password.
     void act();
 
 private:
     void evaluate();
     bool waiting() const;
     bool wantsToAct() const;
-    bool activeHours() const;
-    qint64 reminderGap(qint64 waited) const;
+    void onLockedChanged();
     void onAnswered(const QString &reason);
     void onCountdownEnd();
     void stopCountdown();
@@ -73,6 +72,7 @@ private:
     RestartGuard *const m_guard;
     const Timing m_timing;
     UpdateOptions m_options;
+    bool m_optionsKnown = false;
     QTimer m_tick;
     QTimer m_countdown;
     QDateTime m_countdownEnd;

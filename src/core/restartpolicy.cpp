@@ -24,26 +24,24 @@ RestartPolicy::RestartPolicy(UpdateController *controller, UpdateMemory *memory,
     connect(&m_countdown, &QTimer::timeout, this, &RestartPolicy::onCountdownEnd);
 
     connect(controller, &UpdateController::stateChanged, this, &RestartPolicy::evaluate);
-    // Restarting after an install is a new request, so its time starts anew.
-    connect(controller, &UpdateController::installedLive, this, &RestartPolicy::startOver);
-    connect(guard, &RestartGuard::awayChanged, this, &RestartPolicy::evaluate);
+    connect(guard, &RestartGuard::lockedChanged, this, &RestartPolicy::onLockedChanged);
     connect(guard, &RestartGuard::answered, this, &RestartPolicy::onAnswered);
 }
 
 void RestartPolicy::setOptions(const UpdateOptions &options)
 {
-    const bool differs = options.insistence != m_options.insistence;
+    const bool differs = options.enabled != m_options.enabled || options.mode != m_options.mode || options.condition != m_options.condition;
     m_options = options;
-    if (differs) {
-        stopCountdown();
+    if (std::exchange(m_optionsKnown, true) && differs) {
+        startOver(); // no restart right after the user changed this
     }
     evaluate();
     Q_EMIT changed();
 }
 
-UpdateOptions::Insistence RestartPolicy::insistence() const
+const UpdateOptions &RestartPolicy::options() const
 {
-    return m_options.insistence;
+    return m_options;
 }
 
 QDateTime RestartPolicy::countdownEnd() const
@@ -53,21 +51,21 @@ QDateTime RestartPolicy::countdownEnd() const
 
 QDateTime RestartPolicy::deadline() const
 {
-    const QDateTime since = m_memory->waitingSince();
-    if (m_options.insistence != UpdateOptions::Deadline || !since.isValid()) {
+    const QDateTime since = m_memory->readySince();
+    if (!mayAct() || m_options.condition != UpdateOptions::WhenReady || !since.isValid()) {
         return {};
     }
-    return std::max(since.addMSecs(m_options.deadlineDays * 24 * m_timing.hour), m_memory->snoozedUntil());
+    return std::max(since.addMSecs(m_options.readyMinutes * m_timing.minute), m_memory->snoozedUntil());
 }
 
 int RestartPolicy::snoozesLeft() const
 {
-    return std::max(0, m_options.snoozes - m_memory->snoozesUsed());
+    return std::max(0, Snoozes - m_memory->snoozesUsed());
 }
 
 void RestartPolicy::snooze()
 {
-    if (!m_countdownEnd.isValid() || m_options.insistence != UpdateOptions::Deadline || snoozesLeft() == 0) {
+    if (!m_countdownEnd.isValid() || snoozesLeft() == 0) {
         return;
     }
     m_memory->setSnoozesUsed(m_memory->snoozesUsed() + 1);
@@ -78,7 +76,7 @@ void RestartPolicy::snooze()
 
 void RestartPolicy::startOver()
 {
-    m_memory->setWaitingSince({});
+    m_memory->setReadySince({});
     m_memory->setLastReminder({});
     m_memory->setSnoozedUntil({});
     m_memory->setSnoozesUsed(0);
@@ -88,34 +86,13 @@ void RestartPolicy::startOver()
 /// Whether something is waiting for the user.
 bool RestartPolicy::waiting() const
 {
-    switch (m_controller->state()) {
-    case UpdateController::UpdatesAvailable:
-    case UpdateController::RestartToInstall:
-    case UpdateController::RestartToFinish:
-        return true;
-    default:
-        return false;
-    }
+    return m_options.enabled && (m_controller->state() == UpdateController::UpdatesAvailable || m_controller->state() == UpdateController::RestartToInstall);
 }
 
 bool RestartPolicy::mayAct() const
 {
-    if (m_options.insistence != UpdateOptions::WhenAway && m_options.insistence != UpdateOptions::Deadline) {
-        return false;
-    }
-    if (!waiting() || m_memory->pausedUntil() > QDateTime::currentDateTime()) {
-        return false;
-    }
-    // Someone who downloads by hand may have a reason, such as a metered connection.
-    return m_controller->state() != UpdateController::UpdatesAvailable || (m_options.autoDownload && !m_controller->waitsForRestart());
-}
-
-bool RestartPolicy::activeHours() const
-{
-    const int from = m_options.activeFromHour;
-    const int to = m_options.activeToHour;
-    const int now = QTime::currentTime().hour();
-    return from <= to ? now >= from && now < to : now >= from || now < to;
+    return m_options.enabled && m_options.mode == UpdateOptions::Forceful && m_controller->state() == UpdateController::RestartToInstall
+        && !m_controller->skipsNextRestart() && m_memory->pausedUntil() <= QDateTime::currentDateTime();
 }
 
 bool RestartPolicy::wantsToAct() const
@@ -124,20 +101,20 @@ bool RestartPolicy::wantsToAct() const
     if (!mayAct() || m_controller->busy() || now < m_notBefore) {
         return false;
     }
-    if (m_options.insistence == UpdateOptions::WhenAway) {
-        return m_guard->away() && !activeHours();
+    if (m_options.condition == UpdateOptions::WhenLocked) {
+        const QDateTime since = m_guard->lockedSince();
+        return since.isValid() && since.addMSecs(m_options.lockedMinutes * m_timing.minute) <= now && m_memory->snoozedUntil() <= now;
     }
     return deadline().isValid() && now >= deadline();
 }
 
-/// Daily at first, then more and more often.
-qint64 RestartPolicy::reminderGap(qint64 waited) const
+/// Whoever comes back should not find the rest of a countdown.
+void RestartPolicy::onLockedChanged()
 {
-    const qint64 day = 24 * m_timing.hour;
-    if (waited < 3 * day) {
-        return day;
+    if (!m_guard->lockedSince().isValid()) {
+        stopCountdown();
     }
-    return waited < 7 * day ? 12 * m_timing.hour : 6 * m_timing.hour;
+    evaluate(); // which may begin a new one
 }
 
 void RestartPolicy::evaluate()
@@ -151,25 +128,26 @@ void RestartPolicy::evaluate()
     }
     if (!waiting()) {
         stopCountdown();
-        const auto state = m_controller->state();
-        const bool done = state == UpdateController::UpToDate || state == UpdateController::AppsNeedRestart;
-        if (done && m_controller->updatesKnown() && m_memory->waitingSince().isValid()) {
+        if (m_controller->state() == UpdateController::UpToDate && m_controller->updatesKnown() && m_memory->lastReminder().isValid()) {
             startOver();
         }
         return;
     }
 
     const QDateTime now = QDateTime::currentDateTime();
-    const QDateTime since = m_memory->waitingSince();
-    if (!since.isValid() || since > now) {
-        m_memory->setWaitingSince(now);
+    const QDateTime since = m_memory->readySince();
+    const QDateTime last = m_memory->lastReminder();
+    if (m_controller->state() == UpdateController::RestartToInstall && (!since.isValid() || since > now)) {
+        m_memory->setReadySince(now);
         m_memory->setLastReminder(now);
         Q_EMIT changed();
+    } else if (!last.isValid() || last > now) {
+        m_memory->setLastReminder(now); // the user has just been told
     }
 
     if (m_countdownEnd.isValid()) {
         if (!wantsToAct()) {
-            stopCountdown(); // for example because the user is back
+            stopCountdown();
         }
         return;
     }
@@ -180,12 +158,9 @@ void RestartPolicy::evaluate()
         }
         return;
     }
-    if (m_options.insistence != UpdateOptions::Quiet && !m_guard->away() && m_memory->pausedUntil() <= now) {
-        const QDateTime last = m_memory->lastReminder();
-        if (!last.isValid() || last > now || last.msecsTo(now) >= reminderGap(m_memory->waitingSince().msecsTo(now))) {
-            m_memory->setLastReminder(now);
-            Q_EMIT remind();
-        }
+    if (!m_guard->lockedSince().isValid() && m_memory->pausedUntil() <= now && m_memory->lastReminder().msecsTo(now) >= m_timing.reminder) {
+        m_memory->setLastReminder(now);
+        Q_EMIT remind();
     }
 }
 
@@ -204,14 +179,13 @@ void RestartPolicy::onAnswered(const QString &reason)
     }
     if (final) {
         // If the restart is cancelled, leave the user alone for a while.
-        m_notBefore = QDateTime::currentDateTime().addMSecs(m_timing.hour);
+        m_notBefore = QDateTime::currentDateTime().addMSecs(m_timing.snooze);
         stopCountdown();
         Q_EMIT act();
         return;
     }
-    const int length = m_options.insistence == UpdateOptions::WhenAway ? m_timing.awayCountdown : m_timing.deadlineCountdown;
-    m_countdownEnd = QDateTime::currentDateTime().addMSecs(length);
-    m_countdown.start(length);
+    m_countdownEnd = QDateTime::currentDateTime().addMSecs(m_timing.countdown);
+    m_countdown.start(m_timing.countdown);
     Q_EMIT countdownStarted();
     Q_EMIT changed();
 }

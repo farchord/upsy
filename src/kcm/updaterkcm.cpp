@@ -31,14 +31,14 @@ UpdaterSettings *UpdaterKcm::settings() const
     return m_data->settings();
 }
 
+QString UpdaterKcm::programName() const
+{
+    return QStringLiteral(UPDATER_NAME);
+}
+
 bool UpdaterKcm::canInstallDuringRestart() const
 {
     return m_system.abilities().installDuringRestart;
-}
-
-bool UpdaterKcm::canBeSmart() const
-{
-    return m_system.abilities().smart();
 }
 
 bool UpdaterKcm::canRestartOnce() const

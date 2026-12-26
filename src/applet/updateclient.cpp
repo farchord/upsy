@@ -168,11 +168,6 @@ int UpdateClient::progress() const
     return m_values.value(u"Progress"_s).toInt();
 }
 
-bool UpdateClient::logOutNeeded() const
-{
-    return m_values.value(u"LogOutNeeded"_s).toBool();
-}
-
 bool UpdateClient::canInstallDuringRestart() const
 {
     return m_values.value(u"CanInstallDuringRestart"_s, true).toBool();
@@ -255,11 +250,6 @@ void UpdateClient::download()
     call(u"Download"_s);
 }
 
-void UpdateClient::installNow()
-{
-    call(u"InstallNow"_s);
-}
-
 void UpdateClient::cancelInstallAtNextRestart()
 {
     call(u"CancelInstallAtNextRestart"_s);
@@ -290,16 +280,6 @@ void UpdateClient::cancelUpgrade()
     call(u"CancelUpgrade"_s);
 }
 
-void UpdateClient::restart()
-{
-    call(u"Restart"_s);
-}
-
-void UpdateClient::logOut()
-{
-    call(u"LogOut"_s);
-}
-
 void UpdateClient::pause(int days)
 {
     call(u"Pause"_s, {days});
@@ -308,11 +288,6 @@ void UpdateClient::pause(int days)
 void UpdateClient::resume()
 {
     call(u"Resume"_s);
-}
-
-void UpdateClient::dismiss()
-{
-    call(u"Dismiss"_s);
 }
 
 void UpdateClient::snooze()
