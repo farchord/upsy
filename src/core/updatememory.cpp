@@ -70,8 +70,13 @@ QList<PendingUpdate> UpdateMemory::stagedUpdates() const
     const QStringList lines = m_store.value("stagedUpdates"_L1).toStringList();
     for (const QString &line : lines) {
         const QStringList parts = line.split(u' ');
-        if (parts.size() == 4) {
-            updates.append({.name = parts[0], .version = parts[1], .arch = parts[2], .repository = {}, .action = parts[3]});
+        if (parts.size() >= 4) {
+            updates.append({.name = parts[0],
+                            .version = parts[1],
+                            .arch = parts[2],
+                            .repository = {},
+                            .action = parts[3],
+                            .security = parts.value(4) == "security"_L1});
         }
     }
     return updates;
@@ -81,9 +86,26 @@ void UpdateMemory::setStagedUpdates(const QList<PendingUpdate> &updates)
 {
     QStringList lines;
     for (const PendingUpdate &update : updates) {
-        lines.append(QStringList{update.name, update.version, update.arch, update.action}.join(u' '));
+        QStringList parts{update.name, update.version, update.arch, update.action};
+        if (update.security) {
+            parts.append(u"security"_s);
+        }
+        lines.append(parts.join(u' '));
     }
     m_store.setValue("stagedUpdates"_L1, lines);
+}
+
+std::optional<QStringList> UpdateMemory::knownUpdates() const
+{
+    if (!m_store.contains("knownUpdates"_L1)) {
+        return {};
+    }
+    return m_store.value("knownUpdates"_L1).toStringList();
+}
+
+void UpdateMemory::setKnownUpdates(const QStringList &updates)
+{
+    m_store.setValue("knownUpdates"_L1, updates);
 }
 
 QString UpdateMemory::failureReport() const

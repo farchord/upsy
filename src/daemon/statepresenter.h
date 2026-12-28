@@ -24,6 +24,7 @@ private:
     QString upgradeName() const;
     QString automaticNote() const;
     QString earlierNote() const;
+    QString waitingNote() const;
 
     const UpdateController *const m_controller;
     const RestartPolicy *const m_policy;

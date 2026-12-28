@@ -204,6 +204,13 @@ PlasmaExtras.Representation {
                     onClicked: view.client.download()
                 }
                 PlasmaComponents.Button {
+                    // They came out before the next check is due.
+                    visible: view.client.state === "UpToDate" && list.count > 0 && view.client.canInstallDuringRestart
+                    icon.name: "download"
+                    text: i18nc("@action:button", "Download These Updates Now")
+                    onClicked: view.client.download()
+                }
+                PlasmaComponents.Button {
                     visible: view.client.state === "Error" && view.client.failureReport.length > 0
                     icon.name: "view-list-text"
                     text: i18nc("@action:button", "Show Details")

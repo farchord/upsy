@@ -67,7 +67,8 @@ void FakeBackend::check(bool refresh, bool mayCancel, bool byUser)
             offline.scheduled = false;
         }
         m_found = available;
-        Q_EMIT checked(m_found, offline.staged && std::ranges::equal(m_found, m_staged, {}, identity, identity));
+        const bool same = std::ranges::equal(m_found, m_staged, {}, identity, identity);
+        Q_EMIT checked(m_found, !offline.staged ? Prepared::Nothing : same ? Prepared::These : Prepared::Earlier);
     });
 }
 

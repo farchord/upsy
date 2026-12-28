@@ -6,6 +6,9 @@
 #include <QDateTime>
 #include <QSettings>
 #include <QString>
+#include <QStringList>
+
+#include <optional>
 
 /// What UpdateController has to remember between sessions. Not meant to be
 /// edited; the user's choices are in UpdateOptions.
@@ -30,6 +33,10 @@ public:
     /// The updates that were staged last. Only what is needed to recognize them.
     QList<PendingUpdate> stagedUpdates() const;
     void setStagedUpdates(const QList<PendingUpdate> &updates);
+    /// What the last real check found, in any form that tells updates apart.
+    /// Nothing if no check has remembered it yet.
+    std::optional<QStringList> knownUpdates() const;
+    void setKnownUpdates(const QStringList &updates);
     /// All about the last install that failed, until one succeeds.
     QString failureReport() const;
     void setFailureReport(const QString &value);

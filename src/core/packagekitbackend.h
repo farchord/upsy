@@ -78,6 +78,7 @@ private:
     void readLogs(const FailureContext &context, std::function<void(const QString &log, const QString &command, const QString &otherErrors)> done);
 
     QStringList m_wanted; // package IDs that the last check found, without what they pull in
+    QStringList m_prepared; // package IDs that are downloaded for an offline install, as far as this program wanted that
     QSet<QString> m_security; // those of the updates that are security fixes
     SystemAbilities m_abilities;
     bool m_userWaits = false; // for what is running now

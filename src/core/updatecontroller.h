@@ -65,6 +65,10 @@ public:
     bool scheduled() const;
     int progress() const;
     int updateCount() const;
+    /// The updates came out before the next check is due, so nothing happens with them until then.
+    bool waiting() const;
+    /// When the next check is due. Invalid if that is after a restart.
+    QDateTime nextCheck() const;
     /// How many of the updates fix security problems.
     int securityCount() const;
     QVariantList updates() const;
@@ -141,7 +145,11 @@ private:
     bool shouldDownload() const;
     void checkIfDue();
     bool isDue() const;
-    void startCheck(bool byUser, bool refresh);
+    /// `reason` is for the log.
+    void startCheck(bool byUser, bool refresh, const char *reason);
+    void rememberCheck();
+    qsizetype countEarly() const;
+    void keepPrepared();
     void startStage(bool byUser);
     void startSchedule(bool automatic);
     void startUnschedule(bool automatic);
@@ -151,7 +159,7 @@ private:
     void onUpgradePrepared(const QList<PendingUpdate> &changes);
     void onUpgradeCancelled();
     void explainFailedUpgrade();
-    void onChecked(const QList<PendingUpdate> &updates, bool staged);
+    void onChecked(const QList<PendingUpdate> &updates, UpdateBackend::Prepared prepared);
     void onChangedElsewhere();
     void onInvestigated(const FailureFacts &facts);
     void onFailed(const QString &message);
@@ -161,6 +169,8 @@ private:
     bool scheduledByUs() const;
 
     QString problemText() const;
+    static QString identity(const PendingUpdate &update);
+    QStringList identities() const;
     QString fingerprint() const;
     static QString bootId();
 
@@ -173,6 +183,7 @@ private:
     Operation m_operation = Operation::None;
     State m_state = UpToDate;
     QList<PendingUpdate> m_updates;
+    bool m_waiting = false; // until the next check, with m_updates
     OfflineStatus m_offline;
     QString m_error;
     QString m_report; // about m_error, unless the memory has it

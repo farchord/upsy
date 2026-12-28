@@ -129,6 +129,11 @@ cancelled. Otherwise there are three modes:
 - Forceful: restart when the session has been locked for some minutes (default, 30), or when the updates have been
   ready for some minutes or hours (4 hours).
 
+PackageKit can learn about new updates before Upsy's next check is due. The tray icon then keeps its check mark, nothing is
+downloaded and there is no notification, also for security fixes. The popup lists those updates and says how long they
+wait. **Download These Updates Now** takes them at once, and the time until the next check starts over. What was
+already downloaded stays as it is until the next check. `journalctl --user -t upsy` says when Upsy looked for updates, and why.
+
 Updates are always installed during a restart, never into the running system. The standard way takes **two reboots**.
 **One reboot** is experimental and works only from Upsy's own buttons, countdown included. A restart from
 Plasma's menu always takes two. On a laptop with two AMD graphics chips, the boot picture stood still while the updates

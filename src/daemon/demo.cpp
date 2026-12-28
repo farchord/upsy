@@ -103,6 +103,7 @@ QList<UpdateService::DemoAction> Demo::actions(UpdateController *controller, Upd
         bool failed = false; // while installing during a restart
         std::optional<UpdateOptions> options = {};
         QString newVersion = {}; // of the system
+        bool early = false; // before the next check is due
     };
     // Starts over, whatever the demo was showing.
     auto show = [this, controller, memory](const Scene &scene) {
@@ -119,6 +120,10 @@ QList<UpdateService::DemoAction> Demo::actions(UpdateController *controller, Upd
                 m_backend.facts = failure();
                 memory->setScheduledInBoot(u"the one before"_s);
                 memory->setStagedUpdates(scene.updates);
+            }
+            if (scene.early) {
+                memory->setLastChecked(QDateTime::currentDateTime().addDays(-2));
+                memory->setKnownUpdates({});
             }
             setNewVersion(scene.newVersion);
             controller->setSystemVersion(u"45"_s);
@@ -146,6 +151,7 @@ QList<UpdateService::DemoAction> Demo::actions(UpdateController *controller, Upd
          show({.updates = systemUpdates(), .options = Options{.mode = Options::Forceful, .condition = Options::WhenLocked, .lockedMinutes = 10}})},
         {i18nc("@action:inmenu", "Demo: Forceful, after 10 seconds"),
          show({.updates = systemUpdates(), .options = Options{.mode = Options::Forceful, .condition = Options::WhenReady, .readyMinutes = 10}})},
+        {i18nc("@action:inmenu", "Demo: Find updates before the next check"), show({.updates = systemUpdates(), .early = true})},
     };
 }
 

@@ -535,6 +535,131 @@ private Q_SLOTS:
         QCOMPARE(memory->lastChecked(), last);
     }
 
+    void updatesBeforeTheNextCheckWait_data()
+    {
+        QTest::addColumn<UpdateOptions::Mode>("mode");
+        QTest::newRow("passive") << UpdateOptions::Passive;
+        QTest::newRow("automatic") << UpdateOptions::Automatic;
+        QTest::newRow("forceful") << UpdateOptions::Forceful;
+    }
+
+    void updatesBeforeTheNextCheckWait()
+    {
+        QFETCH(UpdateOptions::Mode, mode);
+        options.mode = mode;
+        controller->setOptions(options);
+        controller->start();
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::UpToDate);
+        QVERIFY(!controller->waiting());
+
+        // PackageKit has renewed its lists by itself.
+        const QDateTime last = QDateTime::currentDateTime().addDays(-2);
+        memory->setLastChecked(last);
+        backend->available = someUpdates;
+        backend->calls.clear();
+        restartProgram();
+        QSet<UpdateController::State> seen;
+        connect(controller.get(), &UpdateController::stateChanged, this, [&] {
+            seen.insert(controller->state());
+        });
+        QTRY_VERIFY(!controller->busy());
+        QVERIFY(controller->waiting());
+        QCOMPARE(controller->updateCount(), 1);
+        QCOMPARE(controller->nextCheck(), last.addDays(7));
+        Q_EMIT backend->changedElsewhere();
+        controller->setOptions(options);
+        QTRY_VERIFY(!controller->busy());
+        QVERIFY(controller->waiting());
+        QCOMPARE(seen, QSet{UpdateController::UpToDate}); // or there would be a notification
+        QCOMPARE(QSet(backend->calls.cbegin(), backend->calls.cend()), QSet({u"status"_s, u"check cached"_s}));
+        QCOMPARE(memory->lastChecked(), last);
+
+        // The check becomes due.
+        memory->setLastChecked(last.addDays(-6));
+        controller->setOptions(options);
+        QTRY_VERIFY(!controller->busy() && !controller->waiting());
+        QCOMPARE(controller->state(), mode == UpdateOptions::Passive ? UpdateController::UpdatesAvailable : UpdateController::RestartToInstall);
+        QCOMPARE(controller->scheduled(), mode != UpdateOptions::Passive);
+        QVERIFY(memory->lastChecked() > last);
+        restartProgram();
+        QTRY_VERIFY(!controller->busy());
+        QVERIFY(!controller->waiting());
+    }
+
+    void downloadingNowCountsAsACheck()
+    {
+        controller->start();
+        QTRY_VERIFY(!controller->busy());
+        const QDateTime last = QDateTime::currentDateTime().addDays(-2);
+        memory->setLastChecked(last);
+        backend->available = someUpdates;
+        restartProgram();
+        QTRY_VERIFY(!controller->busy() && controller->waiting());
+
+        // One that fails does not.
+        controller->download();
+        QCOMPARE(controller->state(), UpdateController::Downloading);
+        backend->failNext = u"no network"_s;
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::Error);
+        QCOMPARE(memory->lastChecked(), last);
+
+        backend->calls.clear();
+        controller->download();
+        QTRY_VERIFY(!controller->busy() && controller->scheduled());
+        QCOMPARE(backend->calls, QStringList({u"stage interactive"_s, u"schedule unattended"_s}));
+        QVERIFY(!controller->waiting());
+        QVERIFY(memory->lastChecked() > last.addDays(1));
+        restartProgram();
+        QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::RestartToInstall);
+    }
+
+    void newerUpdatesDoNotReplacePreparedOnes()
+    {
+        backend->available = {{u"kernel"_s, u"2"_s, u"x86_64"_s, u"updates"_s, u"Upgrade"_s, {}, true}};
+        controller->start();
+        QTRY_VERIFY(!controller->busy() && controller->scheduled());
+        backend->available = {{u"kernel"_s, u"3"_s, u"x86_64"_s, u"updates"_s, u"Upgrade"_s, u"The kernel"_s}, {u"vim"_s, u"1"_s, u"x86_64"_s, u"updates"_s, u"Upgrade"_s}};
+        backend->calls.clear();
+        restartProgram();
+        QTRY_VERIFY(!controller->busy() && controller->scheduled());
+        QCOMPARE(controller->state(), UpdateController::RestartToInstall);
+        QCOMPARE(controller->updateCount(), 1);
+        QCOMPARE(controller->securityCount(), 1);
+        const QVariantMap shown = controller->updates().first().toMap();
+        QCOMPARE(shown.value(u"version"_s).toString(), u"2"_s);
+        QCOMPARE(shown.value(u"description"_s).toString(), u"The kernel"_s);
+        QCOMPARE(backend->calls, QStringList({u"status"_s, u"check cached"_s}));
+
+        // The next real check takes the newer ones.
+        controller->checkNow();
+        QTRY_VERIFY(!controller->busy() && controller->scheduled());
+        QCOMPARE(controller->updateCount(), 2);
+        QCOMPARE(backend->calls.count(u"stage interactive"_s), 1);
+    }
+
+    void earlyUpdatesComeAlong()
+    {
+        backend->available = someUpdates;
+        controller->start();
+        QTRY_VERIFY(!controller->busy() && controller->scheduled());
+        // Another program drops the downloads, and there is one more update by now.
+        backend->offline = {};
+        backend->available.append({u"vim"_s, u"1"_s, u"x86_64"_s, u"updates"_s, u"Upgrade"_s});
+        Q_EMIT backend->changedElsewhere();
+        QVERIFY(controller->busy());
+        QTRY_VERIFY(!controller->busy() && controller->scheduled());
+        QCOMPARE(controller->updateCount(), 2);
+    }
+
+    void olderVersionsDidNotRememberWhatTheyFound()
+    {
+        memory->setLastChecked(QDateTime::currentDateTime().addSecs(-3600));
+        backend->available = someUpdates;
+        controller->start();
+        QTRY_VERIFY(!controller->busy() && controller->scheduled());
+        QVERIFY(!controller->waiting());
+    }
+
     void remembersUpdatesFromTheLastSession()
     {
         options.mode = UpdateOptions::Passive;

@@ -64,6 +64,13 @@ class UpdateBackend : public QObject
 {
     Q_OBJECT
 public:
+    /// What is ready for an offline install.
+    enum class Prepared {
+        Nothing, ///< or something that another program wanted
+        These, ///< exactly the updates that were found
+        Earlier, ///< what this program prepared before there were newer updates
+    };
+    Q_ENUM(Prepared)
     enum class AfterInstall { Restart, PowerOff };
     Q_ENUM(AfterInstall)
 
@@ -100,8 +107,7 @@ Q_SIGNALS:
     /// Part of check(): what the repositories offer is known now. The check itself can still fail.
     void refreshed();
     void offlineStatus(const OfflineStatus &status);
-    /// `staged` says whether exactly these updates are ready for an offline install.
-    void checked(const QList<PendingUpdate> &updates, bool staged);
+    void checked(const QList<PendingUpdate> &updates, UpdateBackend::Prepared prepared);
     void staged();
     void scheduled();
     void unscheduled();

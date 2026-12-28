@@ -41,12 +41,12 @@ int main(int argc, char **argv)
         }
         finish(u"status staged=%1 scheduled=%2 last=%3 %4 upgrade=%5 scheduled=%6"_s.arg(s.staged).arg(s.scheduled).arg(s.lastInstall).arg(s.lastError, s.upgradeTo).arg(s.upgradeScheduled));
     });
-    QObject::connect(&backend, &UpdateBackend::checked, &app, [&](const QList<PendingUpdate> &updates, bool staged) {
+    QObject::connect(&backend, &UpdateBackend::checked, &app, [&](const QList<PendingUpdate> &updates, UpdateBackend::Prepared prepared) {
         found = updates;
         for (const PendingUpdate &u : updates) {
             out << "  " << u.action << ' ' << u.name << ' ' << u.version << ' ' << u.repository << (u.security ? " security" : "") << " \"" << u.description << '"' << Qt::endl;
         }
-        out << "checked " << updates.size() << " staged=" << staged << Qt::endl;
+        out << "checked " << updates.size() << " staged=" << (prepared == UpdateBackend::Prepared::These) << Qt::endl;
         if (operation == "stage"_L1) {
             backend.stage(false);
         } else if (operation == "explain"_L1) {

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Upsy\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 22:15+0000\n"
+"POT-Creation-Date: 2026-12-28 13:04+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -77,24 +77,29 @@ msgctxt "@action:button"
 msgid "Download"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:209
+#: src/applet/qml/UpdatesView.qml:210
+msgctxt "@action:button"
+msgid "Download These Updates Now"
+msgstr ""
+
+#: src/applet/qml/UpdatesView.qml:216
 msgctxt "@action:button"
 msgid "Show Details"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:215
+#: src/applet/qml/UpdatesView.qml:222
 msgctxt "@action:button"
 msgid "Check Again"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:263
+#: src/applet/qml/UpdatesView.qml:270
 msgctxt "@info"
 msgid ""
 "This replaces the whole system with its new version. Your files and settings "
 "stay, but make a backup first."
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:266
+#: src/applet/qml/UpdatesView.qml:273
 msgctxt "@info"
 msgid ""
 "It is downloaded while you keep working, which is often several gigabytes. "
@@ -102,74 +107,74 @@ msgid ""
 "computer cannot be used while it installs, which can take an hour or more."
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:270
+#: src/applet/qml/UpdatesView.qml:277
 msgctxt "@info"
 msgid ""
 "Software from additional sources can stop the upgrade if it is not ready for "
 "the new version. Look through your sources:"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:295
+#: src/applet/qml/UpdatesView.qml:302
 msgctxt "@info %1 is a system and its version"
 msgid "%1 is available"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:304
+#: src/applet/qml/UpdatesView.qml:311
 msgctxt "@info"
 msgid "Its website says how to upgrade."
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:306
+#: src/applet/qml/UpdatesView.qml:313
 msgctxt "@info"
 msgid "Finish the ordinary updates first."
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:317
+#: src/applet/qml/UpdatesView.qml:324
 msgctxt "@action:button"
 msgid "Website"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:324
+#: src/applet/qml/UpdatesView.qml:331
 msgctxt "@action:button"
 msgid "Upgrade…"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:376
+#: src/applet/qml/UpdatesView.qml:383
 msgctxt "@info"
 msgid "Will be removed"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:388
+#: src/applet/qml/UpdatesView.qml:395
 msgctxt "@action:button"
 msgid "Hide Description"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:388
+#: src/applet/qml/UpdatesView.qml:395
 msgctxt "@action:button"
 msgid "Show Description"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:425
+#: src/applet/qml/UpdatesView.qml:432
 msgctxt "@info:status %1 is the name of the program"
 msgid "%1 is not running"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:446
+#: src/applet/qml/UpdatesView.qml:453
 msgctxt "@action:button"
 msgid "Start"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:449
+#: src/applet/qml/UpdatesView.qml:456
 msgctxt "@action:button"
 msgid "Open Settings"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:451
+#: src/applet/qml/UpdatesView.qml:458
 msgctxt "@action:button"
 msgid "Resume Updates"
 msgstr ""
 
-#: src/applet/qml/UpdatesView.qml:451
+#: src/applet/qml/UpdatesView.qml:458
 msgctxt "@action:button"
 msgid "Check for Updates"
 msgstr ""

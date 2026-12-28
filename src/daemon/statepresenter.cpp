@@ -27,6 +27,9 @@ QString StatePresenter::title() const
     }
     switch (m_controller->state()) {
     case UpdateController::UpToDate:
+        if (m_controller->waiting()) {
+            return i18nc("@info:status There are updates, but not for now", "Nothing to do for now");
+        }
         if (!m_controller->lastChecked().isValid()) {
             return i18nc("@info:status", "Not checked for updates yet");
         }
@@ -112,7 +115,7 @@ QString StatePresenter::automaticNote() const
 /// Why there is a list of updates although the check has failed.
 QString StatePresenter::earlierNote() const
 {
-    if (!m_controller->checkFailed() || m_controller->updateCount() == 0) {
+    if (!m_controller->checkFailed() || m_controller->updateCount() == 0 || m_controller->waiting()) {
         return {};
     }
     const QDateTime last = m_controller->lastChecked();
@@ -122,10 +125,60 @@ QString StatePresenter::earlierNote() const
     return u'\n' + i18nc("@info %1 is a date and time", "The list of updates is from the last check that worked, %1.", QLocale().toString(last, QLocale::ShortFormat));
 }
 
+/// About updates that came out before the next check is due, and when something happens with them.
+QString StatePresenter::waitingNote() const
+{
+    const int count = m_controller->updateCount();
+    const int security = m_controller->securityCount();
+    QString text;
+    if (security == 0) {
+        text = i18ncp("@info", "You have 1 update ready to download.", "You have %1 updates ready to download.", count);
+    } else if (count == 1) {
+        text = i18nc("@info", "You have 1 update (a security fix) ready to download.");
+    } else {
+        text = i18ncp("@info %2 is the number of all updates",
+                      "You have %2 updates (1 of them a security fix) ready to download.",
+                      "You have %2 updates (%1 of them security fixes) ready to download.",
+                      security,
+                      count);
+    }
+    text += u'\n';
+
+    const auto mode = m_policy->options().mode;
+    const QDateTime next = m_controller->nextCheck();
+    if (!next.isValid()) {
+        if (mode == UpdateOptions::Passive) {
+            return text + i18nc("@info", "You will be notified about them after the next restart.");
+        }
+        return text + i18nc("@info", "They will be downloaded after the next restart, and installed the time after that.");
+    }
+    const double hours = double(QDateTime::currentDateTime().secsTo(next)) / 3600;
+    QString when;
+    if (hours >= 36) {
+        when = i18ncp("@info part of a sentence: They will be downloaded …", "in 1 day", "in %1 days", qRound(hours / 24));
+    } else if (hours >= 1) {
+        when = i18ncp("@info part of a sentence: They will be downloaded …", "in 1 hour", "in %1 hours", qRound(hours));
+    } else {
+        when = i18nc("@info part of a sentence: They will be downloaded …", "within the hour");
+    }
+    switch (mode) {
+    case UpdateOptions::Passive:
+        return text + i18nc("@info %1 is, for example, 'in 5 days'", "You will be notified about them %1.", when);
+    case UpdateOptions::Automatic:
+        return text + i18nc("@info %1 is, for example, 'in 5 days'", "They will be downloaded %1, and installed the next time you restart after that.", when);
+    case UpdateOptions::Forceful:
+        break;
+    }
+    return text + i18nc("@info %1 is, for example, 'in 5 days'", "They will be downloaded %1. After that, the computer restarts by itself to install them.", when);
+}
+
 QString StatePresenter::details() const
 {
     switch (m_controller->state()) {
     case UpdateController::UpToDate: {
+        if (m_controller->waiting()) {
+            return waitingNote();
+        }
         const QDateTime last = m_controller->lastChecked();
         return last.isValid() ? i18nc("@info", "Last checked: %1", QLocale().toString(last, QLocale::ShortFormat)) : QString();
     }

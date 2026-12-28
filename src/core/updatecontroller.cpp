@@ -7,6 +7,7 @@
 
 #include <QCryptographicHash>
 #include <QFile>
+#include <QSet>
 #include <QSysInfo>
 #include <QVariantMap>
 
@@ -46,6 +47,10 @@ UpdateController::UpdateController(UpdateBackend *backend, UpdateMemory *memory,
         m_offline = {};
         m_offline.staged = true;
         rememberStaged();
+        if (std::exchange(m_waiting, false)) {
+            // The user wanted these now, which is as good as a check.
+            rememberCheck();
+        }
         settle();
     });
     connect(backend, &UpdateBackend::upgradePrepared, this, &UpdateController::onUpgradePrepared);
@@ -101,7 +106,7 @@ void UpdateController::setOptions(const UpdateOptions &options)
         startStage(false);
         return;
     }
-    if (m_state == UpdatesAvailable || m_state == RestartToInstall || !options.enabled) {
+    if (m_state == UpdatesAvailable || m_state == RestartToInstall || m_waiting || !options.enabled) {
         settle();
     }
     checkIfDue();
@@ -188,6 +193,11 @@ int UpdateController::progress() const
 int UpdateController::updateCount() const
 {
     return int(m_updates.size());
+}
+
+bool UpdateController::waiting() const
+{
+    return m_waiting;
 }
 
 int UpdateController::securityCount() const
@@ -283,7 +293,7 @@ void UpdateController::downloadUpgrade(const QString &version)
         return;
     }
     // The last check may have been a while ago, and ordinary updates come first.
-    startCheck(true, true);
+    startCheck(true, true, "the user wants to upgrade the system");
     m_upgradeWanted = version;
 }
 
@@ -327,7 +337,7 @@ void UpdateController::onUpgradeCancelled()
     if (operation == Operation::ClearFailedUpgrade) {
         explainFailedUpgrade();
     } else {
-        startCheck(false, false);
+        startCheck(false, false, "an upgrade of the system was cancelled");
     }
 }
 
@@ -346,7 +356,7 @@ void UpdateController::checkNow()
         begin(Operation::Recheck);
         m_backend->queryOfflineStatus();
     } else if (!busy() && m_abilities.problem == SystemAbilities::None) {
-        startCheck(true, true);
+        startCheck(true, true, "the user asked for it");
     }
 }
 
@@ -430,12 +440,13 @@ void UpdateController::restingState()
         setState(RestartToUpgrade);
     } else if (!m_options.enabled) {
         m_updates.clear(); // found again when the user turns this on
+        m_waiting = false;
         setState(Disabled);
     } else if (m_memory->pausedUntil() > QDateTime::currentDateTime()) {
         setState(Paused);
     } else if (m_offline.staged) {
         setState(RestartToInstall);
-    } else if (!m_updates.isEmpty()) {
+    } else if (!m_updates.isEmpty() && !m_waiting) {
         setState(UpdatesAvailable);
     } else {
         setState(UpToDate);
@@ -489,7 +500,7 @@ void UpdateController::rest()
 
 bool UpdateController::shouldDownload() const
 {
-    return !m_updates.isEmpty() && !m_offline.staged && m_options.enabled && m_options.mode != UpdateOptions::Passive
+    return !m_updates.isEmpty() && !m_waiting && !m_offline.staged && m_options.enabled && m_options.mode != UpdateOptions::Passive
         && m_abilities.installDuringRestart && m_memory->pausedUntil() <= QDateTime::currentDateTime();
 }
 
@@ -501,17 +512,26 @@ bool UpdateController::isDue() const
     if (!last.isValid() || last > now) {
         return true;
     }
+    if (m_options.checkFrequency == UpdateOptions::EachRestart) {
+        return m_memory->checkedInBoot() != bootId();
+    }
+    return nextCheck() <= now;
+}
+
+QDateTime UpdateController::nextCheck() const
+{
+    const QDateTime last = m_memory->lastChecked();
     switch (m_options.checkFrequency) {
     case UpdateOptions::EachRestart:
-        return m_memory->checkedInBoot() != bootId();
+        break;
     case UpdateOptions::Daily:
-        return last.addDays(1) <= now;
+        return last.addDays(1);
     case UpdateOptions::Weekly:
-        return last.addDays(7) <= now;
+        return last.addDays(7);
     case UpdateOptions::Monthly:
-        return last.addMonths(1) <= now;
+        return last.addMonths(1);
     }
-    return true;
+    return {};
 }
 
 void UpdateController::checkIfDue()
@@ -535,9 +555,11 @@ void UpdateController::checkIfDue()
         }
     }
     if (m_verifyInstall) {
-        startCheck(false, true); // the last try failed
+        startCheck(false, true, "it is not known yet whether the last install worked");
     } else if (isDue()) {
-        startCheck(false, true);
+        startCheck(false, true, "the regular check is due");
+    } else if (m_waiting) {
+        Q_EMIT stateChanged(); // there is less time left
     }
 }
 
@@ -552,12 +574,13 @@ void UpdateController::onChangedElsewhere()
     }
 }
 
-void UpdateController::startCheck(bool byUser, bool refresh)
+void UpdateController::startCheck(bool byUser, bool refresh, const char *reason)
 {
     if (!m_options.enabled) {
         settle();
         return;
     }
+    qInfo("Looking for updates %s, because %s.", refresh ? "online" : "among what PackageKit already knows", reason);
     m_byUser = byUser;
     m_refreshed = refresh;
     // Newer updates may take the place of what we have scheduled, but not of
@@ -625,6 +648,7 @@ bool UpdateController::handleUpgradeStatus(Operation operation, const OfflineSta
         }
         m_offline = status;
         m_updates.clear();
+        m_waiting = false;
         restingState();
         return true;
     }
@@ -632,7 +656,7 @@ bool UpdateController::handleUpgradeStatus(Operation operation, const OfflineSta
         // Another program has cancelled it.
         m_offline = {};
         m_upgradeChanges.clear();
-        startCheck(false, false);
+        startCheck(false, false, "another program has cancelled the upgrade of the system");
         return true;
     }
     return false;
@@ -667,7 +691,7 @@ void UpdateController::onOfflineStatus(const OfflineStatus &status)
         }
         m_offline = {};
         m_memory->setScheduledInBoot({});
-        startCheck(false, false);
+        startCheck(false, false, "another program may have changed something");
         m_followsChange = true;
         return;
     }
@@ -698,7 +722,7 @@ void UpdateController::onOfflineStatus(const OfflineStatus &status)
     if (status.staged || m_verifyInstall) {
         // Looking for updates again tells whether the prepared ones are still the
         // right ones, or whether they were installed.
-        startCheck(false, m_verifyInstall || isDue());
+        startCheck(false, m_verifyInstall || isDue(), m_verifyInstall ? "it is not known yet whether the last install worked" : "Upsy has started and updates are prepared");
         return;
     }
     if (m_memory->pausedUntil() > QDateTime::currentDateTime()) {
@@ -708,19 +732,66 @@ void UpdateController::onOfflineStatus(const OfflineStatus &status)
     // Updates found in an earlier session may still be waiting, so look even
     // if no check is due. The metadata on disk is good enough for that.
     const bool due = isDue();
-    startCheck(false, due);
+    startCheck(false, due, due ? "the regular check is due" : "Upsy has started");
 }
 
-void UpdateController::onChecked(const QList<PendingUpdate> &updates, bool staged)
+/// Takes the updates of this check as the ones that the user should hear about now.
+void UpdateController::rememberCheck()
+{
+    m_memory->setLastChecked(QDateTime::currentDateTime());
+    m_memory->setCheckedInBoot(bootId());
+    m_memory->setKnownUpdates(identities());
+}
+
+/// How many of the updates came out after the last real check. PackageKit
+/// renews its lists whenever it likes, so that can happen at any time.
+qsizetype UpdateController::countEarly() const
+{
+    const auto known = m_memory->knownUpdates();
+    if (!known) {
+        return 0; // the last check was one of an older version of this program
+    }
+    const QStringList found = identities();
+    const QSet<QString> old(known->cbegin(), known->cend());
+    return std::ranges::count_if(found, [&old](const QString &update) {
+        return !old.contains(update);
+    });
+}
+
+/// Sticks to what is prepared for the next restart, although there are newer updates.
+void UpdateController::keepPrepared()
+{
+    QList<PendingUpdate> prepared = m_memory->stagedUpdates();
+    if (prepared.isEmpty()) {
+        return;
+    }
+    // Only a new check knows all about them.
+    for (PendingUpdate &update : prepared) {
+        const auto newer = std::ranges::find_if(m_updates, [&update](const PendingUpdate &other) {
+            return other.name == update.name && other.arch == update.arch;
+        });
+        if (newer != m_updates.cend()) {
+            update.description = newer->description;
+            update.repository = newer->repository;
+        }
+    }
+    m_updates = prepared;
+}
+
+void UpdateController::onChecked(const QList<PendingUpdate> &updates, UpdateBackend::Prepared prepared)
 {
     m_operation = Operation::None;
     const QString upgrade = std::exchange(m_upgradeWanted, {});
     m_updates = updates;
     m_known = true;
-    if (m_refreshed) {
-        m_memory->setLastChecked(QDateTime::currentDateTime());
-        m_memory->setCheckedInBoot(bootId());
+    m_waiting = false;
+    const bool followsChange = std::exchange(m_followsChange, false);
+    // If the repositories were read before the last check failed, this has completed it.
+    const bool completes = followsChange && checkFailed() && std::exchange(m_onlyLookFailed, false);
+    if (m_refreshed || completes) {
+        rememberCheck();
     }
+    const qsizetype early = countEarly();
 
     if (m_verifyInstall) {
         m_verifyInstall = false;
@@ -740,12 +811,27 @@ void UpdateController::onChecked(const QList<PendingUpdate> &updates, bool stage
         m_offline.scheduled = false; // refreshing cancelled it
         m_memory->setScheduledInBoot({});
     }
+    if (early > 0 && prepared == UpdateBackend::Prepared::Earlier) {
+        qInfo("There are newer updates than the prepared ones. They wait for the next check.");
+        keepPrepared();
+        m_offline.staged = true;
+        settle(followsChange);
+        return;
+    }
     if (m_offline.scheduled) {
         settle();
         return;
     }
-    m_offline.staged = staged;
-    if (staged) {
+    m_offline.staged = prepared == UpdateBackend::Prepared::These;
+    // If the user knows of some already, the others come along: they cannot be told apart when installing.
+    if (early > 0 && early == m_updates.size()) {
+        qInfo("Found %lld updates before the next check is due. They wait until then.", qlonglong(m_updates.size()));
+        m_waiting = true;
+        m_offline.staged = false; // if they are, that was another program's idea
+        settle(followsChange);
+        return;
+    }
+    if (m_offline.staged) {
         rememberStaged(); // another program may have prepared them
     }
 
@@ -757,11 +843,7 @@ void UpdateController::onChecked(const QList<PendingUpdate> &updates, bool stage
         m_backend->prepareUpgrade(upgrade);
         return;
     }
-    const bool followsChange = std::exchange(m_followsChange, false);
-    if (followsChange && checkFailed() && std::exchange(m_onlyLookFailed, false)) {
-        // The repositories were read before that check failed, so this has completed it.
-        m_memory->setLastChecked(QDateTime::currentDateTime());
-        m_memory->setCheckedInBoot(bootId());
+    if (completes) {
         restingState();
     }
     if (followsChange && m_state == Error) {
@@ -894,12 +976,24 @@ void UpdateController::rememberStaged()
     m_memory->setStagedUpdates(m_updates);
 }
 
+QString UpdateController::identity(const PendingUpdate &update)
+{
+    return update.action + u' ' + update.name + u' ' + update.version + u' ' + update.arch;
+}
+
+QStringList UpdateController::identities() const
+{
+    QStringList result;
+    result.reserve(m_updates.size());
+    for (const PendingUpdate &update : m_updates) {
+        result.append(identity(update));
+    }
+    return result;
+}
+
 QString UpdateController::fingerprint() const
 {
-    QStringList lines;
-    for (const PendingUpdate &update : m_updates) {
-        lines.append(update.action + u' ' + update.name + u' ' + update.version + u' ' + update.arch);
-    }
+    QStringList lines = identities();
     lines.sort();
     return QString::fromLatin1(QCryptographicHash::hash(lines.join(u'\n').toUtf8(), QCryptographicHash::Sha256).toHex());
 }

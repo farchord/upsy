@@ -229,7 +229,10 @@ void PackageKitBackend::queryOfflineStatus()
     readOffline([this](const Offline &offline) {
         readPrepared([this, offline](const QStringList &prepared) {
             // Another program may have prepared something else.
-            const bool ours = m_wanted.isEmpty() || asSet(prepared) == asSet(m_wanted);
+            const bool ours = m_wanted.isEmpty() || asSet(prepared) == asSet(m_wanted) || asSet(prepared) == asSet(m_prepared);
+            if (offline.prepared && ours) {
+                m_prepared = prepared; // maybe before the last login
+            }
             // Answers with an error if there is no result.
             callOffline(u"GetResults"_s, {}, false, [this, offline, ours](const QDBusMessage &reply) {
                 OfflineStatus status;
@@ -393,23 +396,27 @@ void PackageKitBackend::check(bool refresh, bool mayCancel, bool byUser)
                 findUpdates([this, before](const QStringList &ids) {
                     m_wanted = ids;
                     if (ids.isEmpty()) {
-                        Q_EMIT checked({}, false);
+                        Q_EMIT checked({}, Prepared::Nothing);
                         return;
                     }
                     describe([this, before](const QList<PendingUpdate> &updates) {
                         readPrepared([this, before, updates](const QStringList &now) {
-                            auto finish = [this, updates](bool staged) {
-                                Q_EMIT checked(updates, staged);
-                            };
                             const QSet<QString> wanted = asSet(m_wanted);
-                            if (asSet(now) == wanted || asSet(before) != wanted) {
-                                finish(asSet(now) == wanted);
+                            if (asSet(now) == wanted) {
+                                m_prepared = now;
+                                Q_EMIT checked(updates, Prepared::These);
+                                return;
+                            }
+                            if (asSet(before) != wanted) {
+                                const bool earlier = !now.isEmpty() && asSet(now) == asSet(m_prepared);
+                                Q_EMIT checked(updates, earlier ? Prepared::Earlier : Prepared::Nothing);
                                 return;
                             }
                             // Refreshing made PackageKit forget what it had prepared. The
                             // same packages are still on the disk, so this takes a moment.
-                            download(false, [finish] {
-                                finish(true);
+                            download(false, [this, updates] {
+                                m_prepared = m_wanted;
+                                Q_EMIT checked(updates, Prepared::These);
                             });
                         });
                     });
@@ -465,6 +472,7 @@ void PackageKitBackend::stage(bool interactive)
     m_userWaits = interactive;
     confirmWanted([this, interactive] {
         download(interactive, [this] {
+            m_prepared = m_wanted;
             Q_EMIT staged();
         });
     });
