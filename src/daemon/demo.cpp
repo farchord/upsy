@@ -88,7 +88,7 @@ QString Demo::memoryFile() const
 
 RestartPolicy::Timing Demo::timing()
 {
-    return {.minute = 1000, .countdown = 60'000, .snooze = 15'000, .reminder = 60'000, .grace = 0, .tick = 1000};
+    return {.minute = 1000, .countdown = 60'000, .snooze = 15'000, .grace = 0, .tick = 1000};
 }
 
 UpdateOptions Demo::adjusted(UpdateOptions options) const

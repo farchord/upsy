@@ -9,6 +9,7 @@
 #include <KOSRelease>
 
 #include <chrono>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 using namespace std::chrono_literals;
@@ -19,7 +20,7 @@ Notifier::Notifier(const UpdateController *controller, RestartPolicy *policy, co
     , m_policy(policy)
     , m_presenter(presenter)
 {
-    connect(controller, &UpdateController::stateChanged, this, &Notifier::refresh);
+    connect(controller, &UpdateController::stateChanged, this, &Notifier::announceError);
     connect(controller, &UpdateController::updatesInstalled, this, [this](UpdateController::Outcome outcome) {
         if (outcome == UpdateController::UpgradedSystem) {
             notify(u"updatesInstalled"_s,
@@ -35,7 +36,7 @@ Notifier::Notifier(const UpdateController *controller, RestartPolicy *policy, co
             m_countdown->setTitle(title); // changes the one on the screen
         }
     });
-    connect(policy, &RestartPolicy::remind, this, &Notifier::announceState);
+    connect(policy, &RestartPolicy::announce, this, &Notifier::announceUpdates);
     connect(policy, &RestartPolicy::countdownStarted, this, &Notifier::showCountdown);
     connect(policy, &RestartPolicy::countdownStopped, this, [this] {
         m_countdownTick.stop();
@@ -45,32 +46,18 @@ Notifier::Notifier(const UpdateController *controller, RestartPolicy *policy, co
     });
 }
 
-void Notifier::refresh()
+void Notifier::announceError()
 {
     const auto state = m_controller->state();
-    if (state == m_shown || (state == UpdateController::UpdatesAvailable && m_controller->busy())) {
-        return;
+    if (std::exchange(m_shown, state) != state && state == UpdateController::Error) {
+        notify(u"error"_s, m_presenter->title(), m_presenter->details());
     }
-    m_shown = state;
-    announceState();
 }
 
-void Notifier::announceState()
+void Notifier::announceUpdates()
 {
-    switch (m_controller->state()) {
-    case UpdateController::UpdatesAvailable:
-        notify(u"updatesAvailable"_s, m_presenter->title(), m_presenter->details());
-        break;
-    case UpdateController::RestartToInstall:
-    case UpdateController::RestartToUpgrade:
-        notify(u"restartNeeded"_s, m_presenter->title(), m_presenter->details());
-        break;
-    case UpdateController::Error:
-        notify(u"error"_s, m_presenter->title(), m_presenter->details());
-        break;
-    default:
-        break;
-    }
+    const bool available = m_controller->state() == UpdateController::UpdatesAvailable;
+    notify(available ? u"updatesAvailable"_s : u"restartNeeded"_s, m_presenter->title(), m_presenter->details());
 }
 
 void Notifier::announceRelease(const ReleaseFinder &finder, UpdateMemory *memory)

@@ -32,8 +32,8 @@ Q_SIGNALS:
     void proceedRequested();
 
 private:
-    void refresh();
-    void announceState();
+    void announceError();
+    void announceUpdates();
     void showCountdown();
     QString countdownTitle() const;
     KNotification *notify(const QString &event, const QString &title, const QString &text, KNotification::NotificationFlags flags = KNotification::CloseOnTimeout);

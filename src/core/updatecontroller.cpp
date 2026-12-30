@@ -555,7 +555,7 @@ void UpdateController::checkIfDue()
         }
     }
     if (m_verifyInstall) {
-        startCheck(false, true, "it is not known yet whether the last install worked");
+        startCheck(false, isDue(), "it is not known yet whether the last install worked");
     } else if (isDue()) {
         startCheck(false, true, "the regular check is due");
     } else if (m_waiting) {
@@ -722,7 +722,7 @@ void UpdateController::onOfflineStatus(const OfflineStatus &status)
     if (status.staged || m_verifyInstall) {
         // Looking for updates again tells whether the prepared ones are still the
         // right ones, or whether they were installed.
-        startCheck(false, m_verifyInstall || isDue(), m_verifyInstall ? "it is not known yet whether the last install worked" : "Upsy has started and updates are prepared");
+        startCheck(false, isDue(), m_verifyInstall ? "it is not known yet whether the last install worked" : "Upsy has started and updates are prepared");
         return;
     }
     if (m_memory->pausedUntil() > QDateTime::currentDateTime()) {
@@ -740,18 +740,24 @@ void UpdateController::rememberCheck()
 {
     m_memory->setLastChecked(QDateTime::currentDateTime());
     m_memory->setCheckedInBoot(bootId());
-    m_memory->setKnownUpdates(identities());
+    m_memory->setKnownUpdates(identities(m_updates));
 }
 
 /// How many of the updates came out after the last real check. PackageKit
 /// renews its lists whenever it likes, so that can happen at any time.
-qsizetype UpdateController::countEarly() const
+qsizetype UpdateController::countEarly()
 {
-    const auto known = m_memory->knownUpdates();
-    if (!known) {
-        return 0; // the last check was one of an older version of this program
+    if (!m_memory->lastChecked().isValid()) {
+        return 0; // there is no next check to wait for
     }
-    const QStringList found = identities();
+    auto known = m_memory->knownUpdates();
+    if (!known) {
+        // The last check was one of an older version of this program. What it has
+        // prepared is sure to be from then; anything else can wait for the next check.
+        known = m_offline.staged || m_offline.scheduled ? identities(m_memory->stagedUpdates()) : QStringList();
+        m_memory->setKnownUpdates(*known);
+    }
+    const QStringList found = identities(m_updates);
     const QSet<QString> old(known->cbegin(), known->cend());
     return std::ranges::count_if(found, [&old](const QString &update) {
         return !old.contains(update);
@@ -796,7 +802,13 @@ void UpdateController::onChecked(const QList<PendingUpdate> &updates, UpdateBack
     if (m_verifyInstall) {
         m_verifyInstall = false;
         m_memory->setScheduledInBoot({});
-        if (m_memory->stagedFingerprint() == fingerprint()) {
+        // There can be newer ones as well by now.
+        const QStringList attempted = identities(m_memory->stagedUpdates());
+        const QStringList found = identities(m_updates);
+        const bool allLeft = !attempted.isEmpty() && std::ranges::all_of(attempted, [&found](const QString &update) {
+            return found.contains(update);
+        });
+        if (allLeft || m_memory->stagedFingerprint() == fingerprint()) {
             m_memory->setFailedFingerprint(fingerprint());
             m_error = tr("The updates were not installed during the last restart.");
             explain({}, FailureContext::InstallDuringRestart, m_updates);
@@ -976,24 +988,20 @@ void UpdateController::rememberStaged()
     m_memory->setStagedUpdates(m_updates);
 }
 
-QString UpdateController::identity(const PendingUpdate &update)
-{
-    return update.action + u' ' + update.name + u' ' + update.version + u' ' + update.arch;
-}
-
-QStringList UpdateController::identities() const
+/// Everything that tells them apart.
+QStringList UpdateController::identities(const QList<PendingUpdate> &updates)
 {
     QStringList result;
-    result.reserve(m_updates.size());
-    for (const PendingUpdate &update : m_updates) {
-        result.append(identity(update));
+    result.reserve(updates.size());
+    for (const PendingUpdate &update : updates) {
+        result.append(update.action + u' ' + update.name + u' ' + update.version + u' ' + update.arch);
     }
     return result;
 }
 
 QString UpdateController::fingerprint() const
 {
-    QStringList lines = identities();
+    QStringList lines = identities(m_updates);
     lines.sort();
     return QString::fromLatin1(QCryptographicHash::hash(lines.join(u'\n').toUtf8(), QCryptographicHash::Sha256).toHex());
 }

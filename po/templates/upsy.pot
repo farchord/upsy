@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Upsy\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 13:04+0000\n"
+"POT-Creation-Date: 2026-12-30 13:32+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -205,19 +205,19 @@ msgstr ""
 msgid "The updates were not installed completely during the last restart."
 msgstr ""
 
-#: src/core/updatecontroller.cpp:801
+#: src/core/updatecontroller.cpp:813
 msgid "The updates were not installed during the last restart."
 msgstr ""
 
-#: src/core/updatecontroller.cpp:907
+#: src/core/updatecontroller.cpp:919
 msgid "The updates could not be downloaded."
 msgstr ""
 
-#: src/core/updatecontroller.cpp:911
+#: src/core/updatecontroller.cpp:923
 msgid "The new version of the system could not be downloaded."
 msgstr ""
 
-#: src/core/updatecontroller.cpp:918
+#: src/core/updatecontroller.cpp:930
 msgid "The upgrade could not be cancelled completely."
 msgstr ""
 
@@ -291,62 +291,62 @@ msgstr ""
 msgid "Pretend to update, without touching the system"
 msgstr ""
 
-#: src/daemon/notifier.cpp:26
+#: src/daemon/notifier.cpp:27
 #, kde-format
 msgctxt "@title:notification"
 msgid "Upgrade finished"
 msgstr ""
 
-#: src/daemon/notifier.cpp:27
+#: src/daemon/notifier.cpp:28
 #, kde-format
 msgctxt "@info %1 is a system and its version"
 msgid "Welcome to %1."
 msgstr ""
 
-#: src/daemon/notifier.cpp:30
+#: src/daemon/notifier.cpp:31
 #, kde-format
 msgctxt "@title:notification"
 msgid "Updates installed"
 msgstr ""
 
-#: src/daemon/notifier.cpp:30
+#: src/daemon/notifier.cpp:31
 #, kde-format
 msgctxt "@info"
 msgid "They were installed during the restart."
 msgstr ""
 
-#: src/daemon/notifier.cpp:84
+#: src/daemon/notifier.cpp:71
 #, kde-format
 msgctxt "@title:notification %1 is a system and its version"
 msgid "%1 is available"
 msgstr ""
 
-#: src/daemon/notifier.cpp:85
+#: src/daemon/notifier.cpp:72
 #, kde-format
 msgctxt "@info"
 msgid ""
 "There is no hurry. Your system stays as it is until you decide to upgrade."
 msgstr ""
 
-#: src/daemon/notifier.cpp:95
+#: src/daemon/notifier.cpp:82
 #, kde-format
 msgctxt "@info"
 msgid "This installs the updates. Please save your work."
 msgstr ""
 
-#: src/daemon/notifier.cpp:97
+#: src/daemon/notifier.cpp:84
 #, kde-format
 msgctxt "@action:button"
 msgid "Restart Now"
 msgstr ""
 
-#: src/daemon/notifier.cpp:100
+#: src/daemon/notifier.cpp:87
 #, kde-format
 msgctxt "@action:button"
 msgid "Postpone 1 Hour"
 msgstr ""
 
-#: src/daemon/notifier.cpp:110
+#: src/daemon/notifier.cpp:97
 #, kde-format
 msgctxt "@title:notification"
 msgid "Restarting in 1 minute"
@@ -354,19 +354,19 @@ msgid_plural "Restarting in %1 minutes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/daemon/notifier.cpp:115
+#: src/daemon/notifier.cpp:102
 #, kde-format
 msgctxt "@title:notification"
 msgid "Demo: the computer would restart now"
 msgstr ""
 
-#: src/daemon/notifier.cpp:115
+#: src/daemon/notifier.cpp:102
 #, kde-format
 msgctxt "@info"
 msgid "Nothing really happens."
 msgstr ""
 
-#: src/daemon/notifier.cpp:123
+#: src/daemon/notifier.cpp:110
 #, kde-format
 msgctxt "@action:button"
 msgid "Open"

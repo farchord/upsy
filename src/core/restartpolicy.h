@@ -8,7 +8,7 @@
 #include <QTimer>
 
 /**
- * Decides when to remind the user of waiting updates and, in the Forceful mode,
+ * Decides when to tell the user about waiting updates and, in the Forceful mode,
  * when to restart without being told to. That never happens while updates are
  * paused or an operation runs, and always after a countdown.
  */
@@ -21,7 +21,6 @@ public:
         qint64 minute = 60 * 1000; ///< of the options
         int countdown = 5 * 60 * 1000;
         qint64 snooze = 60 * 60 * 1000;
-        qint64 reminder = 24 * 60 * 60 * 1000;
         /// No countdown this soon after the program started.
         qint64 grace = 15 * 60 * 1000;
         int tick = 60 * 1000;
@@ -50,8 +49,9 @@ public:
 
 Q_SIGNALS:
     void changed();
-    /// Time to tell the user again.
-    void remind();
+    /// Time to tell the user about the updates, or about the new version of the
+    /// system. Once for each state after each check, also across logins.
+    void announce();
     void countdownStarted();
     void countdownStopped();
     /// Restart now, which installs the updates. Nobody may be there, so do not
@@ -60,6 +60,7 @@ Q_SIGNALS:
 
 private:
     void evaluate();
+    void announceOnce();
     bool waiting() const;
     bool wantsToAct() const;
     void onLockedChanged();

@@ -651,13 +651,75 @@ private Q_SLOTS:
         QCOMPARE(controller->updateCount(), 2);
     }
 
+    void olderVersionsDidNotRememberWhatTheyFound_data()
+    {
+        QTest::addColumn<bool>("prepared");
+        QTest::newRow("nothing prepared") << false;
+        QTest::newRow("prepared") << true;
+    }
+
     void olderVersionsDidNotRememberWhatTheyFound()
     {
-        memory->setLastChecked(QDateTime::currentDateTime().addSecs(-3600));
+        QFETCH(bool, prepared);
+        backend->available = prepared ? someUpdates : QList<PendingUpdate>();
+        controller->start();
+        QTRY_VERIFY(!controller->busy() && controller->scheduled() == prepared);
+        controller.reset();
+        memory.reset();
+        {
+            QSettings store(dir->filePath(u"state"_s), QSettings::IniFormat);
+            QVERIFY(store.contains("knownUpdates"));
+            store.remove("knownUpdates");
+        }
+        memory = std::make_unique<UpdateMemory>(dir->filePath(u"state"_s));
+        const PendingUpdate vim{u"vim"_s, u"1"_s, u"x86_64"_s, u"updates"_s, u"Upgrade"_s};
+        if (!prepared) {
+            backend->available = {vim};
+        }
+        restartProgram();
+        QTRY_VERIFY(!controller->busy());
+        QCOMPARE(controller->scheduled(), prepared);
+        QCOMPARE(controller->waiting(), !prepared);
+
+        // They are installed during a restart, and others come out right after.
+        if (prepared) {
+            memory->setScheduledInBoot(u"an earlier boot"_s);
+            backend->offline = {};
+            backend->offline.lastInstall = OfflineStatus::Succeeded;
+            backend->available = {vim};
+            restartProgram();
+            QTRY_VERIFY(!controller->busy());
+            QVERIFY(controller->waiting());
+        }
+        QCOMPARE(controller->state(), UpdateController::UpToDate);
+    }
+
+    void installWithoutAResult_data()
+    {
+        QTest::addColumn<bool>("installed");
+        QTest::newRow("installed") << true;
+        QTest::newRow("not installed") << false;
+    }
+
+    /// The package manager does not say how the install went, and there are newer updates by now.
+    void installWithoutAResult()
+    {
+        QFETCH(bool, installed);
         backend->available = someUpdates;
         controller->start();
         QTRY_VERIFY(!controller->busy() && controller->scheduled());
-        QVERIFY(!controller->waiting());
+        const QDateTime last = memory->lastChecked();
+        memory->setScheduledInBoot(u"an earlier boot"_s);
+        backend->offline = {};
+        const PendingUpdate vim{u"vim"_s, u"1"_s, u"x86_64"_s, u"updates"_s, u"Upgrade"_s};
+        backend->available = installed ? QList{vim} : someUpdates + QList{vim};
+        restartProgram();
+        QSignalSpy told(controller.get(), &UpdateController::updatesInstalled);
+        QTRY_VERIFY(!controller->busy());
+        QCOMPARE(told.size(), installed ? 1 : 0);
+        QCOMPARE(controller->state(), installed ? UpdateController::UpToDate : UpdateController::Error);
+        QCOMPARE(controller->waiting(), installed);
+        QCOMPARE(memory->lastChecked(), last);
     }
 
     void remembersUpdatesFromTheLastSession()

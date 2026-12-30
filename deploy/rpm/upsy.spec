@@ -3,7 +3,7 @@
 %global _empty_manifest_terminate_build 0
 
 Name:           upsy
-Version:        0.10.0
+Version:        0.10.1
 Release:        1%{?dist}
 Summary:        Downloads updates in the background and installs them when you choose
 
@@ -116,6 +116,10 @@ desktop-file-validate %{buildroot}%{_sysconfdir}/xdg/autostart/%{app_id}.desktop
 %{_kf6_qtplugindir}/plasma/kcms/systemsettings/kcm_upsy.so
 
 %changelog
+* Wed Dec 30 2026 Steve Cossette <farchord@gmail.com> - 0.10.1-1
+- Let early updates wait also if no check has run since version 0.10.0
+- Tell about waiting updates once per check, not at each login and every day
+
 * Mon Dec 28 2026 Steve Cossette <farchord@gmail.com> - 0.10.0-1
 - Updates that come out before the next check is due no longer download or
   notify early; the popup lists them, says when they are due, and has a button

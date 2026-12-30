@@ -228,14 +228,19 @@ void UpdateMemory::setReadySince(const QDateTime &value)
     m_store.setValue("readySince"_L1, value);
 }
 
-QDateTime UpdateMemory::lastReminder() const
+bool UpdateMemory::rememberAnnounced(const QString &what)
 {
-    return m_store.value("lastReminder"_L1).toDateTime();
-}
-
-void UpdateMemory::setLastReminder(const QDateTime &value)
-{
-    m_store.setValue("lastReminder"_L1, value);
+    QStringList announced;
+    if (m_store.contains("announcedForCheck"_L1) && m_store.value("announcedForCheck"_L1).toDateTime() == lastChecked()) {
+        announced = m_store.value("announced"_L1).toStringList();
+    }
+    if (announced.contains(what)) {
+        return false;
+    }
+    announced.append(what);
+    m_store.setValue("announcedForCheck"_L1, lastChecked());
+    m_store.setValue("announced"_L1, announced);
+    return true;
 }
 
 QDateTime UpdateMemory::snoozedUntil() const

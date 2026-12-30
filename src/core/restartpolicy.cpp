@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "restartpolicy.h"
 
+#include <QMetaEnum>
+
 #include <utility>
 
 RestartPolicy::RestartPolicy(UpdateController *controller, UpdateMemory *memory, RestartGuard *guard, QObject *parent)
@@ -77,7 +79,6 @@ void RestartPolicy::snooze()
 void RestartPolicy::startOver()
 {
     m_memory->setReadySince({});
-    m_memory->setLastReminder({});
     m_memory->setSnoozedUntil({});
     m_memory->setSnoozesUsed(0);
     stopCountdown();
@@ -117,6 +118,22 @@ void RestartPolicy::onLockedChanged()
     evaluate(); // which may begin a new one
 }
 
+/// The interval of the checks is how often the user wants to hear about updates.
+void RestartPolicy::announceOnce()
+{
+    const auto state = m_controller->state();
+    if (!m_options.enabled || m_controller->busy() || m_countdownEnd.isValid() || (!waiting() && state != UpdateController::RestartToUpgrade)) {
+        return;
+    }
+    if (m_guard->lockedSince().isValid() || m_memory->pausedUntil() > QDateTime::currentDateTime()) {
+        return; // later
+    }
+    const QString name = QString::fromLatin1(QMetaEnum::fromType<UpdateController::State>().valueToKey(state));
+    if (m_memory->rememberAnnounced(name)) {
+        Q_EMIT announce();
+    }
+}
+
 void RestartPolicy::evaluate()
 {
     if (m_controller->busy()) {
@@ -128,21 +145,18 @@ void RestartPolicy::evaluate()
     }
     if (!waiting()) {
         stopCountdown();
-        if (m_controller->state() == UpdateController::UpToDate && m_controller->updatesKnown() && m_memory->lastReminder().isValid()) {
+        if (m_controller->state() == UpdateController::UpToDate && m_controller->updatesKnown() && m_memory->readySince().isValid()) {
             startOver();
         }
+        announceOnce();
         return;
     }
 
     const QDateTime now = QDateTime::currentDateTime();
     const QDateTime since = m_memory->readySince();
-    const QDateTime last = m_memory->lastReminder();
     if (m_controller->state() == UpdateController::RestartToInstall && (!since.isValid() || since > now)) {
         m_memory->setReadySince(now);
-        m_memory->setLastReminder(now);
         Q_EMIT changed();
-    } else if (!last.isValid() || last > now) {
-        m_memory->setLastReminder(now); // the user has just been told
     }
 
     if (m_countdownEnd.isValid()) {
@@ -158,10 +172,7 @@ void RestartPolicy::evaluate()
         }
         return;
     }
-    if (!m_guard->lockedSince().isValid() && m_memory->pausedUntil() <= now && m_memory->lastReminder().msecsTo(now) >= m_timing.reminder) {
-        m_memory->setLastReminder(now);
-        Q_EMIT remind();
-    }
+    announceOnce();
 }
 
 void RestartPolicy::onAnswered(const QString &reason)

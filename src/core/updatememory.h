@@ -69,8 +69,8 @@ public:
     /// Used by RestartPolicy.
     QDateTime readySince() const;
     void setReadySince(const QDateTime &value);
-    QDateTime lastReminder() const;
-    void setLastReminder(const QDateTime &value);
+    /// Returns whether `what` was not yet announced since the last check, and remembers that it is now.
+    bool rememberAnnounced(const QString &what);
     QDateTime snoozedUntil() const;
     void setSnoozedUntil(const QDateTime &value);
     int snoozesUsed() const;

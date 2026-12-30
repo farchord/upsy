@@ -43,7 +43,7 @@ class PolicyTest : public QObject
 {
     Q_OBJECT
 
-    const RestartPolicy::Timing timing{.minute = 10, .countdown = 80, .snooze = 200, .reminder = 10'000, .grace = 0, .tick = 5};
+    const RestartPolicy::Timing timing{.minute = 10, .countdown = 80, .snooze = 200, .grace = 0, .tick = 5};
 
     std::unique_ptr<QTemporaryDir> dir;
     std::unique_ptr<UpdateMemory> memory;
@@ -100,25 +100,74 @@ private Q_SLOTS:
         controller.reset();
     }
 
-    void onlyRemindsByDefault()
+    void onlyTellsByDefault()
     {
-        QSignalSpy remind(policy.get(), &RestartPolicy::remind);
+        guard->setLocked(true);
+        QSignalSpy announce(policy.get(), &RestartPolicy::announce);
         QSignalSpy act(policy.get(), &RestartPolicy::act);
         wait();
         QVERIFY(!policy->mayAct());
         QVERIFY(!policy->deadline().isValid());
-        QCOMPARE(remind.size(), 0); // the state itself was already announced
-        guard->setLocked(true);
         makeOverdue();
-        memory->setLastReminder(QDateTime::currentDateTime().addDays(-1));
         QTest::qWait(50);
-        QCOMPARE(remind.size(), 0); // nobody is there to see it
+        QCOMPARE(announce.size(), 0); // nobody is there to see it
         guard->setLocked(false);
-        QTRY_COMPARE(remind.size(), 1);
+        QTRY_COMPARE(announce.size(), 1);
         QTest::qWait(50);
-        QCOMPARE(remind.size(), 1);
+        QCOMPARE(announce.size(), 1);
         QCOMPARE(act.size(), 0);
         QCOMPARE(guard->asked, 0);
+    }
+
+    void tellsOncePerCheck_data()
+    {
+        QTest::addColumn<UpdateOptions::Mode>("mode");
+        QTest::newRow("passive") << UpdateOptions::Passive;
+        QTest::newRow("automatic") << UpdateOptions::Automatic;
+    }
+
+    void tellsOncePerCheck()
+    {
+        QFETCH(UpdateOptions::Mode, mode);
+        options.mode = mode;
+        QSignalSpy first(policy.get(), &RestartPolicy::announce);
+        apply();
+        controller->start();
+        QTRY_COMPARE(first.size(), 1);
+        QTRY_VERIFY(!controller->busy());
+
+        // Another login, a few days later.
+        memory->setCheckedInBoot(u"an earlier boot"_s);
+        create(timing);
+        QSignalSpy announce(policy.get(), &RestartPolicy::announce);
+        apply();
+        controller->start();
+        QTRY_VERIFY(!controller->busy());
+        QTest::qWait(50);
+        QCOMPARE(announce.size(), 0);
+
+        // Another program drops the downloads, and there are more updates by now.
+        backend->offline = {};
+        backend->available.append({u"vim"_s, u"1"_s, u"x86_64"_s, u"updates"_s, u"Upgrade"_s});
+        Q_EMIT backend->changedElsewhere();
+        QTRY_VERIFY(!controller->busy() && controller->updateCount() == 2);
+        QTest::qWait(50);
+        QCOMPARE(announce.size(), 0);
+
+        // The next check is due, and the user has still not installed anything.
+        guard->setLocked(true);
+        memory->setLastChecked(QDateTime::currentDateTime().addDays(-8));
+        controller->setOptions(options);
+        QTRY_VERIFY(!controller->busy() && memory->lastChecked().daysTo(QDateTime::currentDateTime()) < 1);
+        guard->setLocked(false);
+        QTRY_COMPARE(announce.size(), 1);
+        QTRY_VERIFY(!controller->busy());
+        QTest::qWait(50);
+        QCOMPARE(announce.size(), 1);
+        if (mode == UpdateOptions::Passive) {
+            controller->download(); // which can take a while
+            QTRY_COMPARE(announce.size(), 2);
+        }
     }
 
     void passiveNeverRestarts()
@@ -127,7 +176,6 @@ private Q_SLOTS:
         apply();
         controller->start();
         QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::UpdatesAvailable);
-        QVERIFY(memory->lastReminder().isValid());
         controller->download();
         QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::RestartToInstall);
         makeOverdue();
@@ -139,17 +187,16 @@ private Q_SLOTS:
     void turnedOffIsSilent()
     {
         options.enabled = false;
-        QSignalSpy remind(policy.get(), &RestartPolicy::remind);
+        QSignalSpy announce(policy.get(), &RestartPolicy::announce);
         apply();
         backend->offline.scheduled = true; // by another program
         controller->start();
         QTRY_VERIFY(!controller->busy() && controller->state() == UpdateController::RestartToInstall);
         makeOverdue();
-        memory->setLastReminder(QDateTime::currentDateTime().addDays(-1));
         guard->setLocked(true, 1000);
         guard->setLocked(false);
         QTest::qWait(50);
-        QCOMPARE(remind.size() + guard->asked, 0);
+        QCOMPARE(announce.size() + guard->asked, 0);
     }
 
     void restartsWhenLocked()
@@ -309,18 +356,19 @@ private Q_SLOTS:
     {
         options.mode = UpdateOptions::Forceful;
         options.condition = UpdateOptions::WhenReady;
-        QSignalSpy remind(policy.get(), &RestartPolicy::remind);
+        QSignalSpy announce(policy.get(), &RestartPolicy::announce);
         wait();
+        announce.clear();
         backend->offline.staged = false; // another program's, which keeps the state while paused
         Q_EMIT backend->changedElsewhere();
         QTRY_VERIFY(!controller->busy());
         controller->pause(1);
         QCOMPARE(controller->state(), UpdateController::RestartToInstall);
         makeOverdue();
-        memory->setLastReminder({});
+        memory->setLastChecked({}); // as if nothing had been announced
         QTest::qWait(50);
         QCOMPARE(guard->asked, 0);
-        QCOMPARE(remind.size(), 0);
+        QCOMPARE(announce.size(), 0);
     }
 
     void changingTheSettingStopsTheCountdown()

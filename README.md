@@ -31,7 +31,7 @@ An experienced look would help most with:
 
 | Tested | How |
 | --- | --- |
-| Decisions in the update logic, reminders, countdowns | Automatic tests with a pretend package manager |
+| Decisions in the update logic, notifications, countdowns | Automatic tests with a pretend package manager |
 | Checking, downloading, scheduling and cancelling | Real PackageKit 1.4.1 with its DNF5 backend, on Ubuntu, with made-up packages |
 | Another program or dnf installing, scheduling or cancelling updates meanwhile | The same, with a script in the place of Discover |
 | Popup, tray icon, notifications and settings page | Plasma 6.7 on Ubuntu, on a virtual X11 screen |
@@ -139,6 +139,7 @@ Updates are always installed during a restart, never into the running system. Th
 Plasma's menu always takes two. On a laptop with two AMD graphics chips, the boot picture stood still while the updates
 installed, without showing any progress. They were installed all the same, so never switch the computer off then. While updates are paused, a restart installs nothing.
 
+Upsy tells about waiting updates once after each check, not at every login or every day.
 Security updates are not treated differently, but the popup and the notifications say how many there are.
 
 **The countdown** can be postponed by an hour, up to three times. If you unlock the screen meanwhile, it starts over, or

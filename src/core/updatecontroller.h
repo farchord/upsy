@@ -148,7 +148,7 @@ private:
     /// `reason` is for the log.
     void startCheck(bool byUser, bool refresh, const char *reason);
     void rememberCheck();
-    qsizetype countEarly() const;
+    qsizetype countEarly();
     void keepPrepared();
     void startStage(bool byUser);
     void startSchedule(bool automatic);
@@ -169,8 +169,7 @@ private:
     bool scheduledByUs() const;
 
     QString problemText() const;
-    static QString identity(const PendingUpdate &update);
-    QStringList identities() const;
+    static QStringList identities(const QList<PendingUpdate> &updates);
     QString fingerprint() const;
     static QString bootId();
 
